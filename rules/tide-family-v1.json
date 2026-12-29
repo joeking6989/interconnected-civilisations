@@ -1,0 +1,138 @@
+{
+  "family": "tide-family",
+  "version": 1,
+  "status": "candidate",
+  "beatMs": 500,
+  "beatsPerTide": 240,
+  "grainsPerUnit": 8,
+  "units": {
+    "light": "Stored lamp power, then light in the water. One accepted beam beat moves one grain.",
+    "water": "Cistern water, rain and vapour. One accepted pump beat moves one grain.",
+    "heat": "Warmth held in the lens. Leaves only by cooling into the air.",
+    "oxygen": "Air for homes and divers. Kelp makes one grain from one usable grain of light.",
+    "soil": "River bank, loose silt and trapped sediment.",
+    "cargo": "Whole crates.",
+    "timber": "Whole planks."
+  },
+  "routes": {
+    "surface-light": {
+      "unit": "light",
+      "delayBeats": 4,
+      "grainsPerBeat": 1,
+      "maxHoldBeats": 4,
+      "recoveryBeats": 2,
+      "expiryBeats": 8
+    },
+    "reef-rain": {
+      "unit": "water",
+      "delayBeats": 6,
+      "grainsPerBeat": 1,
+      "maxHoldBeats": 4,
+      "recoveryBeats": 2,
+      "expiryBeats": 8
+    }
+  },
+  "coast": {
+    "lighthouse": { "x": 0, "y": 0 },
+    "harbour": { "x": 0, "y": 130, "r": 70 },
+    "boats": {
+      "skiff": { "x": -360, "y": 1060, "jitter": 40, "sailsAt": 0, "crates": 2 },
+      "ferry": { "x": 330, "y": 1080, "jitter": 40, "sailsAt": 90, "crates": 1 }
+    },
+    "wreck": { "x": 440, "y": 900, "r": 120 },
+    "beds": {
+      "west": { "x": -500, "y": 520, "r": 110 },
+      "east": { "x": 500, "y": 520, "r": 110 }
+    },
+    "lamp": { "start": 80, "capacity": 96, "rechargePerTide": 72 },
+    "lens": {
+      "narrow": { "reach": 1250, "sight": 190, "heatPerBeat": 3 },
+      "broad": { "reach": 640, "sight": 290, "heatPerBeat": 2 },
+      "coolPerBeat": 2,
+      "heatLimit": 60,
+      "relightAt": 24,
+      "saltStart": 1,
+      "saltMax": 5,
+      "saltPerTide": 1,
+      "saltReachLoss": 60,
+      "clearSaltWater": 8
+    },
+    "boat": {
+      "speed": 20,
+      "driftShoreward": 3,
+      "windMax": 5,
+      "windHoldBeats": 24,
+      "memoryBeats": 3,
+      "hull": 12,
+      "refloatBeats": 6,
+      "refloatClearance": 34
+    },
+    "storeCapacity": 3,
+    "scoutLightBeats": 12,
+    "scoutTimber": 1,
+    "cistern": { "start": 12, "capacity": 32, "handPumpEveryBeats": 24 },
+    "terraceWater": 8,
+    "timberStart": 1
+  },
+  "naturalRain": { "showers": [2, 4], "beatsEach": [2, 4], "grainsPerBeat": 1 },
+  "reef": {
+    "naturalLightUnitsPerBed": 4,
+    "naturalLightFlickerBeats": 6,
+    "lightBlockedPerSoil": 1,
+    "oxygenPerLight": 1,
+    "townOxygenUnits": 2,
+    "diveOxygenUnits": 2,
+    "reserveOxygenUnits": 1,
+    "pumpWarmWaterPerTide": 24
+  },
+  "bank": {
+    "plots": 4,
+    "stormWaterUnits": 8,
+    "capturedUnits": 4,
+    "estuaryUnits": 2,
+    "airUnits": 2,
+    "soilUnitsPerBarePlot": 1,
+    "trapUnits": 1
+  },
+  "tides": {
+    "first": {
+      "clue": "Clear water over both deep channels.",
+      "siltedBed": null,
+      "shoals": [
+        { "x": -180, "y": 820, "r": 90 },
+        { "x": 60, "y": 900, "r": 70 },
+        { "x": 240, "y": 700, "r": 95 },
+        { "x": -340, "y": 560, "r": 85 },
+        { "x": -20, "y": 560, "r": 75 },
+        { "x": 190, "y": 400, "r": 80 },
+        { "x": -190, "y": 300, "r": 85 }
+      ]
+    },
+    "silted-west": {
+      "clue": "Brown water spreads over the western channel. The eastern water is colder and clear.",
+      "siltedBed": "west",
+      "shoals": [
+        { "x": -260, "y": 850, "r": 95 },
+        { "x": -20, "y": 960, "r": 65 },
+        { "x": 190, "y": 740, "r": 90 },
+        { "x": -110, "y": 640, "r": 80 },
+        { "x": -330, "y": 440, "r": 90 },
+        { "x": 90, "y": 420, "r": 85 },
+        { "x": -120, "y": 330, "r": 65 }
+      ]
+    },
+    "silted-east": {
+      "clue": "Brown water spreads over the eastern channel. The western water is colder and clear.",
+      "siltedBed": "east",
+      "shoals": [
+        { "x": -130, "y": 900, "r": 85 },
+        { "x": 150, "y": 820, "r": 90 },
+        { "x": -330, "y": 680, "r": 90 },
+        { "x": -60, "y": 630, "r": 70 },
+        { "x": 250, "y": 520, "r": 90 },
+        { "x": -230, "y": 420, "r": 85 },
+        { "x": 110, "y": 320, "r": 65 }
+      ]
+    }
+  }
+}
