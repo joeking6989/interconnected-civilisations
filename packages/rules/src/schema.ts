@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+// The page's security policy forbids building code from text, which Zod otherwise tries for speed.
+z.config({ jitless: true });
+
 const count = z.number().int().nonnegative();
 const positive = z.number().int().positive();
 const coordinate = z.number().int().min(-2000).max(2000);

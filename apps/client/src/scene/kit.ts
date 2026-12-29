@@ -1,0 +1,117 @@
+import { stream } from '@holobiont/simulation';
+import type { Point } from '@holobiont/rules';
+import * as THREE from 'three';
+
+/** Rule units per world unit. */
+export const SCALE = 20;
+
+export const toWorld = ({ x, y }: Point, height = 0) => new THREE.Vector3(x / SCALE, height, -y / SCALE);
+
+export const COLOUR = {
+  night: 0x0d1a22,
+  fog: 0x1d323b,
+  slate: 0x34434a,
+  slateDark: 0x222d33,
+  salt: 0xc9cdc0,
+  enamel: 0xd9d4c3,
+  enamelRed: 0x9c3b2c,
+  brass: 0xb98a3e,
+  timber: 0x6b4c33,
+  canvas: 0xd8c6a0,
+  leaf: 0x5f8a4a,
+  leafDry: 0x8a6d3a,
+  amber: 0xffb04a,
+  lamp: 0xffe2a6,
+} as const;
+
+/** Stone and wood that darken in the rain. */
+const weathered: { material: THREE.MeshStandardMaterial; dry: THREE.Color }[] = [];
+
+export function solid(colour: number, options: THREE.MeshStandardMaterialParameters = {}) {
+  const material = new THREE.MeshStandardMaterial({
+    color: colour,
+    roughness: 0.85,
+    flatShading: true,
+    ...options,
+  });
+  weathered.push({ material, dry: material.color.clone() });
+  return material;
+}
+
+export function setWetness(wet: number): void {
+  for (const { material, dry } of weathered) {
+    material.color.copy(dry).multiplyScalar(1 - 0.38 * wet);
+    material.roughness = 0.85 - 0.2 * wet;
+  }
+}
+
+export function mesh(
+  geometry: THREE.BufferGeometry,
+  material: THREE.Material,
+  position: readonly [number, number, number] = [0, 0, 0],
+): THREE.Mesh {
+  const result = new THREE.Mesh(geometry, material);
+  result.position.set(...position);
+  result.castShadow = true;
+  result.receiveShadow = true;
+  return result;
+}
+
+/** Pushes vertices about so cut stone never looks machined. Shared corners move together. */
+export function roughen(geometry: THREE.BufferGeometry, amount: number, seed: string): THREE.BufferGeometry {
+  const positions = geometry.getAttribute('position');
+  for (let i = 0; i < positions.count; i++) {
+    const corner = [positions.getX(i), positions.getY(i), positions.getZ(i)] as const;
+    const draw = stream(seed, corner.map((n) => n.toFixed(2)).join());
+    const nudge = () => (draw(-100, 100) / 100) * amount;
+    positions.setXYZ(i, corner[0] + nudge(), corner[1] + nudge(), corner[2] + nudge());
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+let glowTexture: THREE.CanvasTexture | undefined;
+
+/** A soft halo. Cheaper than bloom, and it cannot wash out the boats. */
+export function glow(colour: number, size: number, opacity = 0.8): THREE.Sprite {
+  if (!glowTexture) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const context = canvas.getContext('2d') as CanvasRenderingContext2D;
+    const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gradient.addColorStop(0, 'rgba(255,255,255,1)');
+    gradient.addColorStop(0.25, 'rgba(255,255,255,0.42)');
+    gradient.addColorStop(1, 'rgba(255,255,255,0)');
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, 64, 64);
+    glowTexture = new THREE.CanvasTexture(canvas);
+  }
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: glowTexture,
+      color: colour,
+      opacity,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  sprite.scale.setScalar(size);
+  return sprite;
+}
+
+export const NOISE = /* glsl */ `
+  float hash(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
+               mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+  }
+  float fbm(vec2 p) {
+    return noise(p) * 0.55 + noise(p * 2.1 + 7.3) * 0.3 + noise(p * 4.3 + 1.7) * 0.15;
+  }`;
