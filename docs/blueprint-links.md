@@ -1,0 +1,16 @@
+# Design sources
+
+- Master blueprint v0.1: `joeking6989/noct-council` at `a215e18`,
+  `blueprints/interconnected-civilisations/Interconnected-Civilisations-Master-Blueprint-v0.1.md`
+- Visual and gameplay standard v0.1: same commit and folder
+- Step-by-step build plan v0.1: `noct-council` main, merged as `0058107`
+- Chair's binding fixes F1 to F7: Council Room 536 and 537
+- Product name "Holobiont": Joe, Council Room 556
+
+## Deviations from the plan
+
+| What                                                          | Why                                                                         |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| One quantum (the grain) joins the beat law to the tide ledger | Claude's review point C1, accepted in Council Room 543. See `laws.md`       |
+| A second boat, the ferry, sails at beat 90 of each tide       | The balance sweep showed a skilled keeper finishing in 25 s of a 120 s tide |
+| `protocol`, `art` and `scientist` folders are not created yet | They arrive with the step that fills them, so there are no empty packages   |

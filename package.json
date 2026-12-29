@@ -1,0 +1,41 @@
+{
+  "name": "holobiont",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Holobiont: two worlds, one weather. A Noct-Tech game.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13 <23"
+  },
+  "workspaces": [
+    "apps/client",
+    "apps/server",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "vite apps/client",
+    "build": "npm run build:client && npm run build:server",
+    "build:client": "vite build apps/client",
+    "build:server": "node scripts/build-server.mjs",
+    "start": "node dist/server/main.js",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run lint && npm test && npm run build"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "22.20.8",
+    "@types/three": "0.188.0",
+    "esbuild": "0.28.2",
+    "eslint": "10.17.0",
+    "fast-check": "5.0.1",
+    "playwright-core": "1.66.1",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.79.0",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}
