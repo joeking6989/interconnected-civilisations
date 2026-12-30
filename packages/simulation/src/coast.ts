@@ -4,6 +4,8 @@ import {
   type BedName,
   type BoatName,
   type Circle,
+  type LessonName,
+  type Mechanic,
   type Point,
   type TideName,
 } from '@holobiont/rules';
@@ -40,6 +42,7 @@ export type Refusal =
   | 'scout-already-out'
   | 'no-timber'
   | 'nothing-to-repair'
+  | 'not-taught-yet'
   | 'malformed';
 
 export interface Outcome {
@@ -62,9 +65,17 @@ export interface Boat extends Point {
   heading: Point;
 }
 
+/** Where lamp light went, so the pull between boats, scout and open water can be read from data. */
+export type LightUse = BoatName | 'wreck' | 'deep' | 'nothing';
+
 export interface TideReport {
   readonly tide: number;
+  /** The lesson this was, or null for a full night. */
+  readonly lesson: LessonName | null;
+  /** Everything the night asked for was done. */
+  readonly passed: boolean;
   readonly met: Record<DistrictName, boolean>;
+  readonly lightUsed: Record<LightUse, number>;
 }
 
 export interface CoastState {
@@ -74,6 +85,13 @@ export interface CoastState {
   tide: number;
   tideBeat: number;
   tideName: TideName;
+  /** Which lesson is being taught, or null once every mechanic is in play. */
+  lesson: number | null;
+  /** Beats since the lesson's last job was done. The night lingers a moment so the player can see it. */
+  restBeats: number;
+  /** Full nights finished since the lessons ended. */
+  nights: number;
+  lightUsed: Record<LightUse, number>;
   ledger: Ledger;
   lens: { aim: Point; mode: BeamMode; lit: boolean; hold: Hold; tooHot: boolean; salt: number };
   boats: Record<BoatName, Boat>;
@@ -149,19 +167,82 @@ function atBuoy(seed: string, tide: number, name: BoatName): Boat {
   };
 }
 
-export function createCoast(seed: string): CoastState {
+const NO_LIGHT_USED: Record<LightUse, number> = { skiff: 0, ferry: 0, wreck: 0, deep: 0, nothing: 0 };
+
+/** The lesson in progress, or null on a full night. */
+export function currentLesson(state: Pick<CoastState, 'lesson'>) {
+  return state.lesson === null ? null : (tideFamily.lessons.nights[state.lesson] ?? null);
+}
+
+/** Whether a mechanic is in play tonight. Anything not taught yet can neither help nor hurt. */
+export function inPlay(state: Pick<CoastState, 'lesson'>, mechanic: Mechanic): boolean {
+  return currentLesson(state)?.uses.includes(mechanic) ?? true;
+}
+
+/** Everything the current lesson asks for has been done. Full nights always run to the turn of the tide. */
+function lessonDone(state: CoastState): boolean {
+  const { boats, asleep, lens, ledger } = state;
+  return (
+    state.lesson !== null &&
+    boats.skiff.status === 'moored' &&
+    (!inPlay(state, 'farm') || balance(ledger, 'water', 'terraces') >= law.terraceWater) &&
+    (!inPlay(state, 'ferry') || boats.ferry.status === 'moored') &&
+    (!inPlay(state, 'scout') || !asleep.lofts) &&
+    (!inPlay(state, 'salt') || lens.salt === 0)
+  );
+}
+
+/** Lessons use fixed water, so each one can be tested. Full nights draw theirs from the seed. */
+function waterFor(state: Pick<CoastState, 'seed' | 'tide' | 'lesson'>): TideName {
+  if (state.lesson === null) return tideName(state.seed, state.tide);
+  if (state.lesson < 2) return 'first';
+  return state.lesson % 2 === 0 ? 'silted-west' : 'silted-east';
+}
+
+/** Lays out what a lesson needs, topped up so an earlier stumble never carries over. */
+function prepareLesson(state: CoastState): void {
+  const { ledger } = state;
+  const topUp = (unit: 'light' | 'water' | 'timber', from: string, to: string, level: number) =>
+    move(ledger, unit, from, to, Math.max(0, level - balance(ledger, unit, to)));
+  topUp('light', '~sun', 'lamp', law.lamp.start);
+  topUp('water', '~sky', 'cistern', law.cistern.start);
+  move(ledger, 'heat', 'lens', '~air', balance(ledger, 'heat', 'lens'));
+  move(ledger, 'cargo', 'store', '~traded', balance(ledger, 'cargo', 'store'));
+  state.lens.tooHot = false;
+  state.restBeats = 0;
+  state.asleep = { quay: false, lofts: false, terraces: false };
+  state.lens.salt = inPlay(state, 'salt')
+    ? state.lesson === null
+      ? law.lens.saltStart
+      : law.lens.saltMax
+    : 0;
+  if (state.lesson !== null && inPlay(state, 'scout')) {
+    // A storm has broken the lofts and taken the spare timber, so the scout is the only way to mend them.
+    move(ledger, 'timber', 'yard', '~storm', balance(ledger, 'timber', 'yard'));
+    state.asleep.lofts = true;
+  } else {
+    topUp('timber', '~forest', 'yard', law.timberStart);
+  }
+}
+
+export function createCoast(seed: string, { lessons = false } = {}): CoastState {
   const ledger = createLedger();
   move(ledger, 'light', '~sun', 'lamp', law.lamp.start);
   move(ledger, 'water', '~sky', 'cistern', law.cistern.start);
   move(ledger, 'timber', '~forest', 'yard', law.timberStart);
   for (const name of BOATS) move(ledger, 'cargo', '~mainland', name, law.boats[name].crates);
-  return {
+  const lesson = lessons ? 0 : null;
+  const state: CoastState = {
     ruleHash: TIDE_FAMILY_HASH,
     seed,
     beat: 0,
     tide: 0,
     tideBeat: 0,
-    tideName: tideName(seed, 0),
+    tideName: waterFor({ seed, tide: 0, lesson }),
+    lesson,
+    restBeats: 0,
+    nights: 0,
+    lightUsed: { ...NO_LIGHT_USED },
     ledger,
     lens: {
       aim: { x: 0, y: 600 },
@@ -179,11 +260,21 @@ export function createCoast(seed: string): CoastState {
     lastTide: null,
     outcomes: {},
   };
+  if (lessons) prepareLesson(state);
+  return state;
 }
 
 /** Spends what an action costs and applies it, or says why not. A refusal changes nothing. */
 function accept(state: CoastState, action: CoastAction, lampUsed: boolean): Refusal | null {
   const { ledger, lens } = state;
+  const taughtBy: Partial<Record<CoastAction['kind'], Mechanic>> = {
+    'water-terraces': 'farm',
+    'wash-lens': 'salt',
+    'send-scout': 'scout',
+    repair: 'scout',
+  };
+  const mechanic = taughtBy[action.kind];
+  if (mechanic && !inPlay(state, mechanic)) return 'not-taught-yet';
   switch (action.kind) {
     case 'beam': {
       if (lampUsed) return 'lamp-busy';
@@ -229,12 +320,22 @@ function shine(state: CoastState, events: CoastEvent[], outbound: Outbound[]): v
   const grains = tideFamily.routes['surface-light'].grainsPerBeat;
   const bed = (['west', 'east'] as const).find((name) => inside(lens.aim, law.beds[name]));
 
-  move(ledger, 'light', 'lamp', bed ? `~deep-${bed}` : '~scattered', grains);
+  const seenBy = BOATS.find((name) => {
+    const boat = state.boats[name];
+    const afloat = boat.status === 'underway' || boat.status === 'grounded';
+    return afloat && distance(boat, lens.aim) <= law.lens[lens.mode].sight;
+  });
+  const searching = scout.status === 'searching' && inside(lens.aim, law.wreck);
+  state.lightUsed[bed ? 'deep' : searching ? 'wreck' : (seenBy ?? 'nothing')] += grains;
+
+  // Until lamp oil has been taught, the lamp burns for free.
+  const source = inPlay(state, 'oil') ? 'lamp' : '~sun';
+  move(ledger, 'light', source, bed ? `~deep-${bed}` : '~scattered', grains);
   if (bed) {
     outbound.push({ route: 'surface-light', bed, grains, due: arrivalBeat('surface-light', state.beat) });
   }
 
-  if (scout.status === 'searching' && inside(lens.aim, law.wreck)) {
+  if (searching) {
     scout.light += 1;
     if (scout.light >= law.scoutLightBeats) {
       scout.status = 'done';
@@ -243,6 +344,7 @@ function shine(state: CoastState, events: CoastEvent[], outbound: Outbound[]): v
     }
   }
 
+  if (!inPlay(state, 'heat')) return;
   move(ledger, 'heat', '~lamp-flame', 'lens', law.lens[lens.mode].heatPerBeat);
   if (balance(ledger, 'heat', 'lens') >= law.lens.heatLimit) {
     lens.tooHot = true;
@@ -263,7 +365,10 @@ function cool(state: CoastState, events: CoastEvent[]): void {
 function sail(state: CoastState, name: BoatName, events: CoastEvent[]): void {
   const { lens, ledger } = state;
   const boat = state.boats[name];
-  if (boat.status === 'waiting' && state.tideBeat >= law.boats[name].sailsAt) {
+  if (name === 'ferry' && !inPlay(state, 'ferry')) return;
+  const sailsAt =
+    name === 'ferry' && state.lesson !== null ? tideFamily.lessons.ferrySailsAt : law.boats[name].sailsAt;
+  if (boat.status === 'waiting' && state.tideBeat >= sailsAt) {
     boat.status = 'underway';
     events.push({ kind: 'sailed', boat: name });
   }
@@ -297,7 +402,8 @@ function sail(state: CoastState, name: BoatName, events: CoastEvent[]): void {
   if (shoals(state).some((shoal) => inside(next, shoal, law.boat.hull))) {
     Object.assign(boat, { status: 'grounded', course: null, memory: 0 });
     events.push({ kind: 'grounded', boat: name });
-    if (balance(ledger, 'cargo', name) > 0) {
+    // Striking a rock costs time in the lessons, and a crate as well on a full night.
+    if (state.lesson === null && balance(ledger, 'cargo', name) > 0) {
       move(ledger, 'cargo', name, '~overboard', 1);
       events.push({ kind: 'crate-lost', boat: name });
     }
@@ -324,33 +430,54 @@ function collectWater(state: CoastState): void {
   fill(ledger, 'water', '~sea', 'cistern', pumped, capacity, '~sea');
 }
 
-/** Settles what each district needed, then opens the next tide. A sleeping district uses nothing. */
-function turnTide(state: CoastState): TideReport {
-  const { ledger, asleep } = state;
+/** Uses up what the districts needed and says which had enough. A sleeping district uses nothing. */
+function settle(state: CoastState): Record<DistrictName, boolean> {
   const met: Record<DistrictName, boolean> = { quay: false, lofts: false, terraces: false };
   for (const district of DISTRICTS) {
-    if (asleep[district]) continue;
+    if (state.asleep[district]) continue;
     const [unit, account, need] =
       district === 'terraces'
         ? (['water', 'terraces', law.terraceWater] as const)
         : (['cargo', 'store', 1] as const);
-    met[district] = balance(ledger, unit, account) >= need;
-    if (met[district]) move(ledger, unit, account, '~used', need);
-    else asleep[district] = true;
+    met[district] = balance(state.ledger, unit, account) >= need;
+    if (met[district]) move(state.ledger, unit, account, '~used', need);
   }
-  const report = { tide: state.tide, met };
+  return met;
+}
+
+/** Closes one tide and opens the next. A lesson that was not finished comes round again. */
+function turnTide(state: CoastState, passedLesson: boolean): TideReport {
+  const { ledger, asleep } = state;
+  const lesson = currentLesson(state);
+  const met = settle(state);
+  const report: TideReport = {
+    tide: state.tide,
+    lesson: lesson?.name ?? null,
+    passed: lesson ? passedLesson : DISTRICTS.every((district) => met[district]),
+    met,
+    lightUsed: state.lightUsed,
+  };
 
   state.lastTide = report;
   state.tide += 1;
   state.tideBeat = 0;
-  state.tideName = tideName(state.seed, state.tide);
+  state.lightUsed = { ...NO_LIGHT_USED };
   state.scout = { status: 'home', light: 0 };
-  state.lens.salt = Math.min(law.lens.saltMax, state.lens.salt + law.lens.saltPerTide);
   fill(ledger, 'light', '~sun', 'lamp', law.lamp.rechargePerTide, law.lamp.capacity, '~sun');
-  // Driftwood always washes in for a settlement with nothing left, so no loss is ever permanent.
-  if (balance(ledger, 'timber', 'yard') === 0 && DISTRICTS.some((district) => asleep[district])) {
-    move(ledger, 'timber', '~driftwood', 'yard', 1);
+  if (state.lesson !== null) {
+    if (passedLesson)
+      state.lesson = state.lesson + 1 < tideFamily.lessons.nights.length ? state.lesson + 1 : null;
+    prepareLesson(state);
+  } else {
+    state.nights += 1;
+    for (const district of DISTRICTS) if (!met[district]) asleep[district] = true;
+    state.lens.salt = Math.min(law.lens.saltMax, state.lens.salt + law.lens.saltPerTide);
+    // Driftwood always washes in for a settlement with nothing left, so no loss is ever permanent.
+    if (balance(ledger, 'timber', 'yard') === 0 && DISTRICTS.some((district) => asleep[district])) {
+      move(ledger, 'timber', '~driftwood', 'yard', 1);
+    }
   }
+  state.tideName = waterFor(state);
   // A boat still at sea shelters at the outer buoy with whatever crates it has left.
   for (const name of BOATS) {
     if (state.boats[name].status === 'moored') {
@@ -399,8 +526,10 @@ export function stepCoast(previous: CoastState, intents: readonly Intent[]): Coa
 
   state.beat += 1;
   state.tideBeat += 1;
-  if (state.tideBeat >= tideFamily.beatsPerTide) {
-    events.push({ kind: 'tide-turned', report: turnTide(state) });
+  state.restBeats = lessonDone(state) ? state.restBeats + 1 : 0;
+  const passedLesson = state.restBeats > tideFamily.lessons.lingerBeats;
+  if (passedLesson || state.tideBeat >= tideFamily.beatsPerTide) {
+    events.push({ kind: 'tide-turned', report: turnTide(state, passedLesson) });
     // Anything older than the tide that just ended can no longer be retried.
     const oldest = state.beat - tideFamily.beatsPerTide;
     state.outcomes = Object.fromEntries(

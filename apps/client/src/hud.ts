@@ -1,27 +1,30 @@
 import { tideFamily } from '@holobiont/rules';
 import {
   balance,
+  beamReach,
   BOATS,
   DISTRICTS,
+  inPlay,
   type CoastEvent,
   type CoastState,
-  type DistrictName,
   type Refusal,
 } from '@holobiont/simulation';
+import type { Coach } from './coach';
 import { DISTRICT_ANCHOR } from './scene/harbour';
 import { toWorld } from './scene/kit';
 import type { Stage } from './scene/stage';
+import { DISTRICT, goals, SCOUT_SECONDS } from './script';
 import type { Session } from './session';
 
 const law = tideFamily.coast;
-const NAMES: Record<DistrictName, string> = { quay: 'Quay', lofts: 'Sail lofts', terraces: 'Terraces' };
+const seconds = (beats: number) => (beats * tideFamily.beatMs) / 1000;
 
 const REFUSED: Partial<Record<Refusal, string>> = {
-  'not-enough-water': 'The cistern is too low for that.',
-  'terraces-full': 'The terraces have enough water for this tide.',
-  'lens-clean': 'The glass is already clean.',
-  'no-timber': 'There is no timber. Send the scout to the wreck.',
-  'scout-already-out': 'The scout has already gone out this tide.',
+  'not-enough-water': 'Not enough water in the barrel yet. It refills slowly.',
+  'terraces-full': 'The farm has had its water tonight.',
+  'lens-clean': 'The lens is already clean.',
+  'no-timber': 'No timber. Send the scout to the wreck.',
+  'scout-already-out': 'The scout has already been out tonight.',
 };
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -55,15 +58,14 @@ interface Action {
 
 export class Hud {
   private readonly gauges: Record<'lamp' | 'heat' | 'water', Gauge>;
-  private readonly actions: Record<'beam' | 'terraces' | 'wash' | 'scout' | 'repair', Action>;
-  private readonly districts: Record<DistrictName, HTMLElement>;
+  private readonly actions: Record<'beam' | 'farm' | 'wash' | 'scout' | 'repair' | 'rest', Action>;
   private readonly tags = new Map<string, HTMLElement>();
   private sayUntil = 0;
-  private hinted = 0;
 
   constructor(
     private readonly session: Session,
     private readonly stage: Stage,
+    private readonly coach: Coach,
   ) {
     const gauges = element('gauges');
     const gauge = (label: string, limit?: number): Gauge => {
@@ -78,7 +80,7 @@ export class Hud {
     this.gauges = {
       lamp: gauge('Lamp oil'),
       heat: gauge('Lens heat', law.lens.relightAt / law.lens.heatLimit),
-      water: gauge('Cistern', law.terraceWater / law.cistern.capacity),
+      water: gauge('Barrel water', law.terraceWater / law.cistern.capacity),
     };
 
     const panel = element('actions');
@@ -91,18 +93,15 @@ export class Hud {
     };
     this.actions = {
       beam: action(() => (session.mode = session.mode === 'narrow' ? 'broad' : 'narrow')),
-      terraces: action(() => session.queue({ kind: 'water-terraces' })),
+      farm: action(() => session.queue({ kind: 'water-terraces' })),
       wash: action(() => session.queue({ kind: 'wash-lens' })),
       scout: action(() => session.queue({ kind: 'send-scout' })),
       repair: action(() => {
         const district = DISTRICTS.find((name) => session.state.asleep[name]);
         if (district) session.queue({ kind: 'repair', district });
       }),
+      rest: action(() => (session.speed = 8)),
     };
-
-    const list = element('districts');
-    this.districts = { quay: make('li', list), lofts: make('li', list), terraces: make('li', list) };
-    element('tide-ferry').style.left = `${(law.boats.ferry.sailsAt / tideFamily.beatsPerTide) * 100}%`;
   }
 
   say(text: string, seconds = 5): void {
@@ -111,154 +110,202 @@ export class Hud {
     this.sayUntil = performance.now() + seconds * 1000;
   }
 
+  hush(): void {
+    this.sayUntil = 0;
+  }
+
   refuse(reason: Refusal | undefined): void {
     const text = reason && REFUSED[reason];
     if (text) this.say(text, 3);
   }
 
   tell(events: readonly CoastEvent[]): void {
-    const { state } = this.session;
     for (const event of events) {
+      // Any news worth seeing brings time back to its normal pace.
+      this.session.speed = 1;
       switch (event.kind) {
         case 'sailed':
-          if (event.boat === 'ferry')
-            this.say('The ferry is out, away to the right. One spare crate aboard.');
-          else if (state.tide === 0)
-            this.say('Hold the water ahead of the boat. The helmsman steers for your light.', 9);
+          if (event.boat === 'ferry') this.say('The ferry is coming in from the right.');
           break;
         case 'crate-lost':
-          this.say(
-            `The ${event.boat} has struck and lost a crate. Hold light on her until she works free.`,
-            7,
-          );
+          this.say(`The ${event.boat} hit a rock and lost a crate. Hold your light on it to free it.`, 6);
           break;
         case 'refloated':
-          this.say(`The ${event.boat} is afloat again.`, 4);
+          this.say(`The ${event.boat} is free. Lead it on.`, 4);
           break;
         case 'moored':
           this.say(`The ${event.boat} is home.`, 4);
           break;
         case 'scout-found':
-          this.say('The scout has timber from the wreck.', 4);
+          this.say('The scout is back with timber.', 4);
           break;
-        case 'lens-overheated':
-          this.say('The lens is too hot. It must cool before it will relight.', 5);
-          break;
-        case 'tide-turned': {
-          const lit = DISTRICTS.every((name) => event.report.met[name]);
-          const { clue } = tideFamily.tides[state.tideName];
-          this.say(`${lit ? 'Every window is lit.' : 'The tide turns.'} ${clue}`, 8);
-          break;
-        }
-        case 'grounded':
         case 'lens-relit':
+          this.say('The lamp is ready again.', 3);
+          break;
+        case 'grounded':
+        case 'lens-overheated':
+        case 'tide-turned':
           break;
       }
-    }
-    if (events.length === 0) this.hint(state);
-  }
-
-  /** One nudge at a time, and only while there is nothing more urgent to read. */
-  private hint(state: CoastState): void {
-    if (performance.now() < this.sayUntil || state.tide > 0) return;
-    const hints: [boolean, string][] = [
-      [state.tideBeat > 20, 'Rocks open a hull. Lead the boat round them.'],
-      [
-        balance(state.ledger, 'water', 'terraces') === 0 && state.tideBeat > 70,
-        'The terraces are wilting. The cistern can water them once.',
-      ],
-      [state.tideBeat > 150, 'A scout can search the wreck, if you can spare the light to work by.'],
-    ];
-    const next = hints[this.hinted];
-    if (next?.[0]) {
-      this.hinted += 1;
-      this.say(next[1], 6);
     }
   }
 
   update(): void {
-    const { state, mode } = this.session;
+    const { session } = this;
+    const { state } = session;
     const { ledger, lens } = state;
     if (performance.now() > this.sayUntil) element('say').classList.remove('on');
 
-    write(element('tide-name'), `Tide ${state.tide + 1}`);
-    const left = Math.ceil(((tideFamily.beatsPerTide - state.tideBeat) * tideFamily.beatMs) / 1000);
+    const lessons = state.lesson !== null;
+    write(
+      element('tide-name'),
+      lessons
+        ? `Lesson ${(state.lesson ?? 0) + 1} of ${tideFamily.lessons.nights.length}`
+        : `Night ${state.nights + 1}`,
+    );
+    const left = Math.ceil(seconds(tideFamily.beatsPerTide - state.tideBeat));
     write(element('tide-left'), `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
-    element('tide-fill').style.transform = `scaleX(${state.tideBeat / tideFamily.beatsPerTide})`;
+    element('tide-fill').style.transform = `scaleX(${1 - state.tideBeat / tideFamily.beatsPerTide})`;
+    // The first lesson has no clock to worry about.
+    element('tide').classList.toggle('untimed', state.lesson === 0);
 
-    const set = ({ fill, value }: Gauge, amount: number, limit: number) => {
+    this.updateGoals(state);
+    this.updateGauges(state);
+    this.updateActions(state);
+    this.updateTags(state);
+    this.explainReach(session, lens.salt);
+    if (balance(ledger, 'light', 'lamp') === 0 && session.aim && !lessons) {
+      this.say('The oil is gone until morning. Rest until the tide turns.', 3);
+    }
+  }
+
+  private updateGoals(state: CoastState): void {
+    const list = element('goals');
+    const jobs = goals(state);
+    while (list.children.length < jobs.length) make('li', list);
+    [...list.children].forEach((node, i) => {
+      const item = node as HTMLElement;
+      const job = jobs[i];
+      item.hidden = !job;
+      if (!job) return;
+      write(item, job.optional ? `${job.text} (if you can)` : job.text);
+      item.classList.toggle('done', job.done);
+    });
+  }
+
+  private updateGauges(state: CoastState): void {
+    const { ledger, lens } = state;
+    const set = ({ root, fill, value }: Gauge, shown: boolean, amount: number, limit: number) => {
+      root.hidden = !shown;
       fill.style.transform = `scaleX(${amount / limit})`;
       write(value, String(amount));
     };
-    set(this.gauges.lamp, balance(ledger, 'light', 'lamp'), law.lamp.capacity);
-    set(this.gauges.heat, balance(ledger, 'heat', 'lens'), law.lens.heatLimit);
-    set(this.gauges.water, balance(ledger, 'water', 'cistern'), law.cistern.capacity);
-    this.gauges.heat.root.classList.toggle('alarm', lens.tooHot);
+    const { lamp, heat, water } = this.gauges;
+    set(lamp, inPlay(state, 'oil'), balance(ledger, 'light', 'lamp'), law.lamp.capacity);
+    set(heat, inPlay(state, 'heat'), balance(ledger, 'heat', 'lens'), law.lens.heatLimit);
+    set(water, inPlay(state, 'farm'), balance(ledger, 'water', 'cistern'), law.cistern.capacity);
+    heat.root.classList.toggle('alarm', lens.tooHot);
+  }
 
+  private updateActions(state: CoastState): void {
+    const { ledger, lens, scout, boats, asleep } = state;
+    const { mode } = this.session;
     const water = balance(ledger, 'water', 'cistern');
-    const watered = balance(ledger, 'water', 'terraces') >= law.terraceWater;
     const timber = balance(ledger, 'timber', 'yard');
-    const label = ({ button, note }: Action, title: string, detail: string, ready: boolean) => {
+    const watered = balance(ledger, 'water', 'terraces') >= law.terraceWater;
+    const dark = DISTRICTS.find((name) => asleep[name]);
+    const searching = scout.status === 'searching';
+
+    /** `nudge` makes a button pulse while a lesson is waiting for it. */
+    const set = (
+      { button, note }: Action,
+      shown: boolean,
+      title: string,
+      detail: string,
+      ready: boolean,
+      nudge = false,
+    ) => {
+      button.hidden = !shown;
       write(button.firstElementChild as HTMLElement, title);
       write(note, detail);
       button.classList.toggle('idle', !ready);
+      button.classList.toggle('nudge', nudge && state.lesson !== null);
     };
-    const { beam, terraces, wash, scout, repair } = this.actions;
-    label(
+    const { beam, farm, wash, scout: send, repair, rest } = this.actions;
+
+    const boat = BOATS.map((name) => boats[name]).find(({ status }) => status === 'underway');
+    const near = boat !== undefined && Math.hypot(boat.x, boat.y) < law.lens.broad.reach;
+    const wrongBeam = boat !== undefined && near === (mode === 'narrow');
+    set(
       beam,
-      mode === 'narrow' ? 'Narrow beam' : 'Broad beam',
-      mode === 'narrow' ? 'Far, runs hot' : 'Near, runs cool',
+      inPlay(state, 'heat'),
+      mode === 'narrow' ? 'Far beam' : 'Wide beam',
+      mode === 'narrow' ? 'Tap for wide: short, cool' : 'Tap for far: long, hot',
       true,
+      wrongBeam,
     );
-    label(
-      terraces,
-      'Water terraces',
-      watered ? 'Done this tide' : `Uses ${law.terraceWater} water`,
+    set(
+      farm,
+      inPlay(state, 'farm') && !asleep.terraces,
+      'Water the farm',
+      watered ? 'Done tonight' : `Uses ${law.terraceWater} water`,
+      !watered && water >= law.terraceWater,
       !watered && water >= law.terraceWater,
     );
-    label(
+    set(
       wash,
+      inPlay(state, 'salt'),
       'Wash the lens',
-      lens.salt === 0
-        ? 'Glass is clean'
-        : `Salt ${lens.salt} of ${law.lens.saltMax}, uses ${law.lens.clearSaltWater} water`,
+      lens.salt === 0 ? 'Clean' : `Longer reach, uses ${law.lens.clearSaltWater} water`,
       lens.salt > 0 && water >= law.lens.clearSaltWater,
+      lens.salt > 0,
     );
-    const searching = state.scout.status === 'searching';
-    label(
-      scout,
-      searching ? 'Light the wreck' : 'Send the scout',
+    set(
+      send,
+      inPlay(state, 'scout'),
+      searching ? 'Scout at the wreck' : 'Send the scout',
       searching
-        ? `${state.scout.light} of ${law.scoutLightBeats} beats lit`
-        : state.scout.status === 'done'
+        ? `Light it: ${seconds(scout.light)} of ${SCOUT_SECONDS} seconds`
+        : scout.status === 'done'
           ? 'Back with timber'
-          : `Needs ${law.scoutLightBeats} beats of light`,
-      state.scout.status === 'home',
+          : 'Fetches 1 timber',
+      scout.status === 'home',
+      scout.status === 'home',
     );
-    const asleep = DISTRICTS.find((name) => state.asleep[name]);
-    repair.button.hidden = !asleep;
-    if (asleep)
-      label(repair, `Repair ${NAMES[asleep].toLowerCase()}`, `Uses 1 timber, you have ${timber}`, timber > 0);
+    set(
+      repair,
+      dark !== undefined,
+      `Repair the ${DISTRICT[dark ?? 'quay']}`,
+      timber > 0 ? 'Uses 1 timber' : 'Needs 1 timber',
+      timber > 0,
+      timber > 0,
+    );
+    const afloat = BOATS.some(
+      (name) => boats[name].status === 'underway' || boats[name].status === 'grounded',
+    );
+    const finished = goals(state).every(({ done, optional }) => done || optional);
+    const noOil = balance(ledger, 'light', 'lamp') === 0;
+    set(
+      rest,
+      state.lesson === null && ((finished && !afloat) || noOil),
+      'Rest',
+      'Pass the time quickly',
+      true,
+    );
+  }
 
-    const store = balance(ledger, 'cargo', 'store');
-    const need: Record<DistrictName, [boolean, string]> = {
-      quay: [store >= 1, 'needs a crate'],
-      lofts: [store >= (state.asleep.quay ? 1 : 2), 'needs a crate'],
-      terraces: [watered, 'needs water'],
-    };
-    for (const name of DISTRICTS) {
-      const [met, want] = need[name];
-      const status = state.asleep[name] ? 'dark' : met ? 'met' : 'waiting';
-      const detail = status === 'dark' ? 'dark' : met ? 'ready for the tide' : want;
-      const node = this.districts[name];
-      node.dataset.status = status;
-      write(node, `${NAMES[name]}: ${detail}`);
-    }
-    this.updateTags(state);
+  /** Says why the light is falling short of the finger, since nothing on the water explains it. */
+  private explainReach({ aim, mode, paused }: Session, salt: number): void {
+    if (!aim || paused || performance.now() < this.sayUntil) return;
+    if (Math.hypot(aim.x, aim.y) < beamReach(mode, salt) + 60) return;
+    if (mode === 'broad') this.say("The wide beam can't reach that far. Change to the far beam.", 3);
+    else if (salt > 0) this.say('Salt on the lens is cutting your reach. Wash it.', 3);
   }
 
   /** Small labels that follow things in the world. */
   private updateTags(state: CoastState): void {
+    element('labels').hidden = this.coach.reading;
+    if (this.coach.reading) return;
     const show = (key: string, text: string | null, at: { x: number; y: number }) => {
       let tag = this.tags.get(key);
       if (!tag) this.tags.set(key, (tag = make('span', element('labels'))));
@@ -275,7 +322,7 @@ export class Hud {
       const above = this.stage.boatPlace(i).setY(7);
       const text =
         status === 'grounded'
-          ? `Aground ${freed}/${law.boat.refloatBeats}`
+          ? `Aground: hold light here ${seconds(freed)}/${seconds(law.boat.refloatBeats)}s`
           : status === 'underway'
             ? name === 'skiff'
               ? 'Skiff'
@@ -283,17 +330,26 @@ export class Hud {
             : null;
       show(name, text, this.stage.project(above));
     });
-    const wreck = toWorld(law.wreck, 6);
+    const wreck =
+      state.scout.status === 'searching'
+        ? `Hold light here ${seconds(state.scout.light)}/${SCOUT_SECONDS}s`
+        : state.lesson !== null && inPlay(state, 'scout')
+          ? 'Wreck'
+          : null;
+    show('wreck', wreck, this.stage.project(toWorld(law.wreck, 6)));
+    const { guide } = this.coach;
     show(
-      'wreck',
-      state.scout.status === 'searching' ? `Wreck ${state.scout.light}/${law.scoutLightBeats}` : null,
-      this.stage.project(wreck),
+      'guide',
+      guide && !this.session.aim ? 'Hold here' : null,
+      this.stage.project(this.stage.guideTarget.setY(3.4)),
     );
+    show('harbour', guide ? 'Harbour' : null, this.stage.project(toWorld(law.harbour, 1.5)));
     for (const name of DISTRICTS) {
+      const place = this.stage.project(DISTRICT_ANCHOR[name]);
       show(
         name,
-        state.asleep[name] ? `${NAMES[name]} dark` : null,
-        this.stage.project(DISTRICT_ANCHOR[name]),
+        state.asleep[name] ? `${DISTRICT[name][0]?.toUpperCase()}${DISTRICT[name].slice(1)}: dark` : null,
+        place,
       );
     }
   }

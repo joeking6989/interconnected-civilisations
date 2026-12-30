@@ -1,9 +1,11 @@
 import { tideFamily, type Point } from '@holobiont/rules';
 import { balance, beamLanding, BOATS, shoals, type CoastState } from '@holobiont/simulation';
 import * as THREE from 'three';
+import type { Guide } from '../coach';
 import type { Session } from '../session';
 import { Beam } from './beam';
 import { BoatView } from './boat';
+import { GuideView } from './guide';
 import { Harbour, LENS } from './harbour';
 import { COLOUR, glow, SCALE, setWetness, toWorld } from './kit';
 import { Rain } from './rain';
@@ -22,6 +24,7 @@ export class Stage {
   private readonly harbour = new Harbour();
   private readonly beam = new Beam(LENS);
   private readonly rain = new Rain();
+  private readonly guide = new GuideView();
   private readonly boats = BOATS.map((name) => new BoatView(name));
   private readonly marker: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private readonly scout = glow(COLOUR.amber, 3.4, 0);
@@ -61,7 +64,14 @@ export class Stage {
     const wreck = buildWreck();
     this.scout.position.copy(wreck.position).add(new THREE.Vector3(-2.6, 1.4, 1.6));
 
-    this.scene.add(this.water.group, this.harbour.group, this.beam.group, this.rain.lines, this.rocks);
+    this.scene.add(
+      this.water.group,
+      this.harbour.group,
+      this.beam.group,
+      this.rain.lines,
+      this.rocks,
+      this.guide.group,
+    );
     this.scene.add(buildLandmark(), wreck, this.scout, this.marker);
     for (const boat of this.boats) this.scene.add(boat.group, boat.trail);
     this.resize();
@@ -79,21 +89,30 @@ export class Stage {
     const { clientWidth: width, clientHeight: height } = this.canvas;
     const { camera } = this;
     const aspect = width / Math.max(1, height);
-    const upright = THREE.MathUtils.clamp((1.35 - aspect) / 0.85, 0, 1);
-    camera.position.set(0, 42 + upright * 17, 33 + upright * 11);
-    camera.lookAt(0, 0, -23 - upright * 2);
+    const free = Math.max(120, height - this.covered.top - this.covered.bottom);
     camera.aspect = aspect;
     camera.clearViewOffset();
 
     const screenY = (place: THREE.Vector3) => (0.5 - place.project(camera).y / 2) * height;
-    const free = Math.max(120, height - this.covered.top - this.covered.bottom);
-    const wide = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(19.5)) / aspect);
     let townEdge = 0;
-    for (camera.fov = Math.max(30, THREE.MathUtils.radToDeg(wide)); camera.fov < 100; camera.fov += 1) {
+    /** Points the camera and returns how tall the sea and town are on screen. */
+    const pose = (tilt: number, widen = 0) => {
+      const target = new THREE.Vector3(0, 0, -25);
+      const angle = THREE.MathUtils.degToRad(37 + tilt * 15);
+      const distance = 78;
+      camera.position.set(0, Math.sin(angle) * distance, target.z + Math.cos(angle) * distance);
+      camera.lookAt(target);
+      const across = 2 * Math.atan(29.5 / distance / aspect);
+      camera.fov = Math.max(34, THREE.MathUtils.radToDeg(across)) + widen;
       camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
       townEdge = screenY(new THREE.Vector3(0, 0, 6));
-      if (townEdge - screenY(new THREE.Vector3(0, 6, -55)) <= free) break;
-    }
+      return townEdge - screenY(new THREE.Vector3(0, 6, -55));
+    };
+    // A tall screen looks down more steeply, so the sea fills it. A short one looks flatter, then wider.
+    let tilt = 1;
+    while (tilt > 0 && pose(tilt) > free) tilt -= 0.05;
+    if (tilt <= 0) for (let widen = 0; widen < 50 && pose(0, widen) > free; widen++);
     // Rest the near edge of the town on the top of the controls.
     camera.setViewOffset(width, height, 0, townEdge - (height - this.covered.bottom), width, height);
     this.renderer.setPixelRatio(this.pixelRatio);
@@ -128,7 +147,12 @@ export class Stage {
     return (this.boats[index] as BoatView).group.position.clone();
   }
 
-  draw(session: Session, milliseconds: number): void {
+  /** Where the first lesson's ring is now, for its label. */
+  get guideTarget(): THREE.Vector3 {
+    return this.guide.target.clone();
+  }
+
+  draw(session: Session, guide: Guide | null, milliseconds: number): void {
     const delta = Math.min(milliseconds, 100) / 1000;
     this.time += calm.matches ? delta * 0.35 : delta;
     const { state, previous, mode, aim } = session;
@@ -156,6 +180,7 @@ export class Stage {
     this.marker.scale.setScalar(radius);
     this.marker.material.opacity = shining ? 0.5 : 0.22;
 
+    this.guide.update(guide, delta, this.time);
     this.rain.update(state.raining, delta, this.time);
     this.wet +=
       ((state.raining > 0 ? 1 : 0) - this.wet) * (1 - Math.exp(-delta * (state.raining > 0 ? 1.2 : 0.12)));

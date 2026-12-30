@@ -74,6 +74,18 @@
     "terraceWater": 8,
     "timberStart": 1
   },
+  "lessons": {
+    "ferrySailsAt": 30,
+    "lingerBeats": 4,
+    "nights": [
+      { "name": "lamp", "uses": [] },
+      { "name": "farm", "uses": ["farm"] },
+      { "name": "heat", "uses": ["farm", "heat"] },
+      { "name": "ferry", "uses": ["farm", "heat", "oil", "ferry"] },
+      { "name": "scout", "uses": ["farm", "heat", "oil", "scout"] },
+      { "name": "salt", "uses": ["farm", "heat", "oil", "salt"] }
+    ]
+  },
   "naturalRain": { "showers": [2, 4], "beatsEach": [2, 4], "grainsPerBeat": 1 },
   "reef": {
     "naturalLightUnitsPerBed": 4,

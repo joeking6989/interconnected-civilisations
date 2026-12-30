@@ -17,23 +17,29 @@
     <header id="top">
       <div id="tide">
         <span id="tide-name"></span>
-        <div id="tide-track"><i id="tide-fill"></i><b id="tide-ferry"></b></div>
+        <div id="tide-track"><i id="tide-fill"></i></div>
         <span id="tide-left"></span>
+        <button id="sound" type="button" aria-pressed="false">Sound off</button>
       </div>
-      <ul id="districts"></ul>
+      <ul id="goals"></ul>
       <p id="say" role="status" aria-live="polite"></p>
     </header>
 
     <footer id="panel">
-      <button id="sound" type="button" aria-pressed="false">Sound off</button>
       <div id="gauges"></div>
       <div id="actions"></div>
     </footer>
 
+    <section id="card" role="dialog" aria-live="polite">
+      <div></div>
+      <button type="button"></button>
+    </section>
+
     <section id="title">
       <h1>Holobiont</h1>
-      <p>The fog has swallowed the supply boats. You have one lamp.</p>
-      <button id="start" type="button">Light the lamp</button>
+      <p>You keep the lighthouse. Guide the supply boats through the fog and keep your town alive.</p>
+      <button id="start" type="button">Learn to play</button>
+      <button id="skip" type="button" hidden>Skip the lessons</button>
     </section>
 
     <script type="module" src="/src/main.ts"></script>

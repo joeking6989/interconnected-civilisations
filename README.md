@@ -18,7 +18,7 @@ npm start        # serve the finished build on http://127.0.0.1:8787
 
 `GET /health` reports the version and the exact commit that was built.
 
-To watch a scripted keeper play the real client with real pointer events (needs Chrome):
+To watch a scripted player learn the game in a real browser, lessons and one full night (needs Chrome):
 
 ```sh
 npm run dev -- --port 5188 --host 127.0.0.1
@@ -27,7 +27,7 @@ node tests/e2e/play-coast.mjs evening 1
 
 ## How the coast plays
 
-Hold a finger on the water to shine the lamp. A helmsman who can see the light steers for it. Lead each boat
+Six short lessons teach one thing at a time. Hold a finger on the water to shine the lamp. A helmsman who can see the light steers for it. Lead each boat
 round the rocks before the tide turns. A narrow beam reaches far but heats the lens. A broad one stays cool but
 falls short. Lamp oil has to cover the skiff, the late ferry and the scout, and it rarely covers all three.
 

@@ -44,3 +44,9 @@ Only a new action, paid for locally, sends anything.
 
 Natural rain and wind are worked out from the session seed and the tide number alone. No player action is an
 input, so nothing anyone does can change them.
+
+## Lessons
+
+A new keeper starts with six lessons, listed under `lessons` in the rule file. Each names the mechanics in play. The
+rest are switched off in the simulation, not just hidden on screen: before oil is taught the lamp burns free, before
+heat is taught the lens stays cold. A lesson ends as soon as its jobs are done. Full nights always run the whole tide.

@@ -3,6 +3,9 @@ import { z } from 'zod';
 // The page's security policy forbids building code from text, which Zod otherwise tries for speed.
 z.config({ jitless: true });
 
+/** Parts of the coast that can be held back until the player has been taught them. */
+export const MECHANICS = ['farm', 'heat', 'oil', 'ferry', 'scout', 'salt'] as const;
+
 const count = z.number().int().nonnegative();
 const positive = z.number().int().positive();
 const coordinate = z.number().int().min(-2000).max(2000);
@@ -91,6 +94,18 @@ export const tideFamilySchema = z
       terraceWater: positive,
       timberStart: count,
     }),
+    lessons: z.strictObject({
+      ferrySailsAt: count,
+      lingerBeats: count.max(20),
+      nights: z
+        .array(
+          z.strictObject({
+            name: z.enum(['lamp', 'farm', 'heat', 'ferry', 'scout', 'salt']),
+            uses: z.array(z.enum(MECHANICS)),
+          }),
+        )
+        .min(1),
+    }),
     naturalRain: z.strictObject({ showers: range, beatsEach: range, grainsPerBeat: positive }),
     reef: z.strictObject({
       naturalLightUnitsPerBed: positive,
@@ -132,6 +147,9 @@ export const tideFamilySchema = z
     if (Math.floor(rules.beatsPerTide / coast.cistern.handPumpEveryBeats) < coast.terraceWater) {
       fail('the hand pump cannot keep the terraces alive on its own');
     }
+    const taught = new Set(rules.lessons.nights.flatMap(({ uses }) => uses));
+    for (const mechanic of MECHANICS) if (!taught.has(mechanic)) fail(`no lesson teaches ${mechanic}`);
+    if (rules.lessons.ferrySailsAt >= rules.beatsPerTide) fail('the lesson ferry would never sail');
     for (const [name, { sailsAt }] of Object.entries(coast.boats)) {
       if (sailsAt >= rules.beatsPerTide) fail(`the ${name} would never sail`);
     }

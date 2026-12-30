@@ -18,17 +18,39 @@ export class Session {
   /** Where the thumb is pointing, or null when the lamp is covered. */
   aim: Point | null = null;
   mode: BeamMode = 'narrow';
+  /** Nothing in the world moves while there is something to read. */
+  paused = false;
+  /** Runs the quiet end of a night faster. */
+  speed = 1;
 
   private elapsed = 0;
   private sent = 0;
   private queued: CoastAction[] = [];
+  private saved: CoastState;
 
   constructor(
-    seed: string,
+    private readonly seed: string,
     private readonly onBeat: (events: readonly CoastEvent[], refused: readonly Outcome[]) => void,
   ) {
     this.state = createCoast(seed);
-    this.previous = this.state;
+    this.previous = this.saved = this.state;
+  }
+
+  begin(lessons: boolean): void {
+    this.state = createCoast(this.seed, { lessons });
+    this.previous = this.saved = this.state;
+  }
+
+  /** Marks the start of a lesson, so that running out of oil means another go and not a long wait. */
+  checkpoint(): void {
+    this.saved = this.state;
+    this.mode = 'narrow';
+  }
+
+  retry(): void {
+    this.state = this.previous = this.saved;
+    this.queued = [];
+    this.mode = 'narrow';
   }
 
   queue(action: CoastAction): void {
@@ -51,8 +73,9 @@ export class Session {
   }
 
   advance(milliseconds: number): void {
+    if (this.paused) return;
     // A stalled tab resumes where it stopped. It never replays missed beats in a burst.
-    this.elapsed += Math.min(milliseconds, tideFamily.beatMs);
+    this.elapsed += Math.min(milliseconds * this.speed, tideFamily.beatMs);
     if (this.elapsed < tideFamily.beatMs) return;
     this.elapsed -= tideFamily.beatMs;
 

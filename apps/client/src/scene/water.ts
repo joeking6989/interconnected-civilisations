@@ -20,6 +20,8 @@ export class Water {
     shoals: { value: Array.from({ length: MAX_SHOALS }, () => new THREE.Vector3(0, 999, 0)) },
     beds: { value: [flat(west), flat(east)] },
     silt: { value: new THREE.Vector2(0, 0) },
+    /** The deep channels stay unmarked until light sent down them does something. That arrives in step 07. */
+    channels: { value: 0 },
     rain: { value: 0 },
     fogColour: { value: new THREE.Color(COLOUR.fog) },
   };
@@ -67,7 +69,7 @@ const SEA_VERTEX = /* glsl */ `
   }`;
 
 const SEA = /* glsl */ `
-  uniform float time, poolLight, rain;
+  uniform float time, poolLight, rain, channels;
   uniform vec3 pool, fogColour, shoals[${MAX_SHOALS}], beds[2];
   uniform vec2 silt;
   varying vec3 place;
@@ -92,7 +94,7 @@ const SEA = /* glsl */ `
     for (int i = 0; i < 2; i++) {
       float deep = 1.0 - smoothstep(beds[i].z * 0.55, beds[i].z * 1.3, distance(p, beds[i].xy) + (h - 0.5) * 2.2);
       float brown = i == 0 ? silt.x : silt.y;
-      colour = mix(colour, mix(vec3(0.004, 0.012, 0.045), vec3(0.04, 0.029, 0.018) * (0.7 + 0.5 * h), brown), deep * 0.9);
+      colour = mix(colour, mix(vec3(0.004, 0.012, 0.045), vec3(0.04, 0.029, 0.018) * (0.7 + 0.5 * h), brown), deep * 0.9 * channels);
     }
 
     // Moon and sky off the wave faces.

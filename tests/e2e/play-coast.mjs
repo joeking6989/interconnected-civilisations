@@ -1,19 +1,21 @@
 /**
- * Plays the real client in a real browser with real pointer and button events.
- * Needs the dev server: npm run dev -- --port 5188
- * Usage: node tests/e2e/play-coast.mjs [seed] [tides] [output folder]
+ * Learns the game the way a new player does: reads each card, presses its button, and does what it says with real
+ * pointer events. In the first lesson it follows the ring on the water and nothing else.
+ * Needs the dev server: npm run dev -- --port 5188 --host 127.0.0.1
+ * Usage: node tests/e2e/play-coast.mjs [seed] [full nights after the lessons] [output folder] [width] [height]
  */
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
-const [seed = 'evening', tides = '1', out = 'dist/play'] = process.argv.slice(2);
+const [seed = 'evening', nights = '0', out = 'dist/play', width = '390', height = '844'] =
+  process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 
 const browser = await chromium.launch({
   executablePath: process.env.CHROME ?? '/usr/bin/google-chrome',
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'],
 });
-const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+const page = await browser.newPage({ viewport: { width: Number(width), height: Number(height) } });
 const problems = [];
 page.on('pageerror', (error) => problems.push(error.message));
 
@@ -21,61 +23,85 @@ await page.goto(`http://127.0.0.1:5188/?seed=${seed}`);
 await page.waitForFunction('window.holobiont');
 await page.evaluate(async (path) => {
   const { decide } = await import(path);
-  const { session, stage } = window.holobiont;
+  const { session, stage, coach } = window.holobiont;
   const log = [];
-  const step = session.onBeat;
+  const tell = session.onBeat;
   session.onBeat = (events, refused) => {
     log.push(...events.map((event) => ({ beat: session.state.beat, ...event })));
     log.push(...refused.map(({ beat, reason }) => ({ beat, kind: 'refused', reason })));
-    step(events, refused);
+    tell(events, refused);
   };
-  // Turns the pilot's decision into the screen position or button a person would use.
+  const onScreen = ({ x, y }) => stage.project(stage.boatPlace(0).set(x / 20, 0, -y / 20));
   window.nextMove = () => {
-    const { x, y } = stage.boatPlace(0);
-    const place = (aim) => stage.project(stage.boatPlace(0).set(aim.x / 20, 0, -aim.y / 20));
-    const beam = decide(session.state, { scout: true }).find(({ kind }) => kind === 'beam');
-    const wants = decide(session.state, { scout: true }).map(({ kind }) => kind);
+    const { state, mode } = session;
+    const actions = decide(state, { scout: true });
+    const beam = actions.find(({ kind }) => kind === 'beam');
+    const aim = coach.guide ? coach.guide.target : beam?.aim;
     return {
-      x,
-      y,
-      wants,
-      at: beam && place(beam.aim),
-      mode: beam?.mode,
-      now: session.mode,
-      beat: session.state.beat,
+      lesson: state.lesson,
+      nights: state.nights,
+      wants: actions.map(({ kind }) => kind),
+      at: aim && onScreen(aim),
+      mode: coach.guide ? mode : beam?.mode,
+      now: mode,
     };
   };
   window.playLog = log;
 }, `/@fs${process.cwd()}/tests/support/coast-pilot.ts`);
 
-await page.click('#start');
-const press = (name) => page.locator('#actions button', { hasText: name }).click();
+const buttons = {
+  'water-terraces': 'Water the farm',
+  'wash-lens': 'Wash the lens',
+  'send-scout': 'Send the scout',
+  repair: 'Repair the',
+};
+const press = async (name) => {
+  const button = page.locator('#actions button:visible', { hasText: name });
+  // The night can end between deciding and pressing, which takes the button away.
+  await button.click({ timeout: 1000 }).catch(() => {});
+};
 let held = false;
 let shots = 0;
+const shoot = (name) => page.screenshot({ path: `${out}/${String(shots++).padStart(2, '0')}-${name}.png` });
+const release = async () => {
+  if (held) await page.mouse.up();
+  held = false;
+};
+
+await shoot('title');
+await page.click('#start');
+let sinceCard = 0;
 for (;;) {
   const move = await page.evaluate('window.nextMove()');
-  if (move.beat >= Number(tides) * 240 + 6) break;
-  const button = { 'water-terraces': 'Water terraces', 'send-scout': 'Send the scout', repair: 'Repair' };
-  const wanted = move.wants.find((kind) => button[kind]);
+  const card = page.locator('#card.on');
+  if (await card.count()) {
+    await release();
+    await page.waitForTimeout(400);
+    const title = await card.locator('h2').textContent();
+    console.log(`CARD ${await card.innerText()}`.replaceAll('\n', ' | '));
+    await shoot(title.replaceAll(/\W+/g, '-'));
+    if (move.lesson === null && move.nights >= Number(nights)) break;
+    await card.locator('button').click();
+    sinceCard = 0;
+    await page.waitForTimeout(500);
+    continue;
+  }
+  if (++sinceCard === 1 || sinceCard === 25) await shoot(`play-${move.lesson ?? 'full'}`);
+  const wanted = move.wants.find((kind) => buttons[kind]);
   const change = move.at && move.mode !== move.now;
   if (wanted || change || !move.at) {
-    if (held) await page.mouse.up();
-    held = false;
-    if (change) await press(move.now === 'narrow' ? 'Narrow beam' : 'Broad beam');
-    if (wanted) await press(button[wanted]);
+    await release();
+    if (change) await press(move.now === 'narrow' ? 'Far beam' : 'Wide beam');
+    if (wanted) await press(buttons[wanted]);
   }
   if (move.at) {
     await page.mouse.move(move.at.x, move.at.y);
     if (!held) await page.mouse.down();
     held = true;
   }
-  if (move.beat >= shots * 40)
-    await page.screenshot({ path: `${out}/${String(shots++ * 40).padStart(4, '0')}.png` });
   await page.waitForTimeout(120);
 }
-await page.screenshot({ path: `${out}/end.png` });
-const log = await page.evaluate('window.playLog');
-for (const line of log) console.log(JSON.stringify(line));
+for (const line of await page.evaluate('window.playLog')) console.log(JSON.stringify(line));
 console.log(problems.length === 0 ? 'no page errors' : `PAGE ERRORS: ${problems.join('; ')}`);
 await browser.close();
 process.exitCode = problems.length === 0 ? 0 : 1;
