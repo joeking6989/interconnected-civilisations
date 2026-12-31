@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { DeedOutcome } from '@holobiont/protocol';
+import type { Recording, Reveal } from '@holobiont/reveal';
 import {
   createLink,
   type Intent,
@@ -19,7 +20,7 @@ export const LIFETIME = { invite: DAY, seat: 7 * DAY, pair: 14 * DAY };
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS pairs (
-    id TEXT PRIMARY KEY, state TEXT NOT NULL, touched INTEGER NOT NULL
+    id TEXT PRIMARY KEY, state TEXT NOT NULL, touched INTEGER NOT NULL, cut INTEGER, reveal TEXT
   ) STRICT;
   CREATE TABLE IF NOT EXISTS seats (
     token TEXT PRIMARY KEY, pair TEXT NOT NULL REFERENCES pairs ON DELETE CASCADE,
@@ -29,6 +30,9 @@ const SCHEMA = `
     code TEXT PRIMARY KEY, pair TEXT NOT NULL REFERENCES pairs ON DELETE CASCADE,
     side TEXT NOT NULL, expires INTEGER NOT NULL
   ) STRICT;
+  CREATE TABLE IF NOT EXISTS asked (
+    pair TEXT NOT NULL REFERENCES pairs ON DELETE CASCADE, side TEXT NOT NULL, PRIMARY KEY (pair, side)
+  ) STRICT, WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS beats (
     pair TEXT NOT NULL REFERENCES pairs ON DELETE CASCADE, beat INTEGER NOT NULL,
     coast TEXT, reef TEXT, PRIMARY KEY (pair, beat)
@@ -103,7 +107,7 @@ export class Store {
     const [id, seat, invite] = [randomUUID(), secret(), secret()];
     this.together(() => {
       this.db
-        .prepare('INSERT INTO pairs VALUES (?, ?, ?)')
+        .prepare('INSERT INTO pairs (id, state, touched) VALUES (?, ?, ?)')
         .run(id, JSON.stringify(createLink(randomUUID())), this.now());
       this.seat(seat, id, side);
       this.db
@@ -187,6 +191,7 @@ export class Store {
     this.together(() => {
       this.saveState(pair, state);
       this.settle(pair, settled);
+      this.db.prepare('UPDATE pairs SET cut = coalesce(cut, ?) WHERE id = ?').run(state.beat, pair);
       this.db.prepare('DELETE FROM invites WHERE pair = ?').run(pair);
     });
   }
@@ -202,7 +207,23 @@ export class Store {
     for (const { id, end } of settled) update.run(end, pair, id);
   }
 
-  /** What was sent and what became of it, for tests and for the later Reveal. No route on the server shows this. */
+  /** Remembers that a keeper wants the reveal. True once both do. */
+  ask(pair: string, side: Side): boolean {
+    this.db.prepare('INSERT OR IGNORE INTO asked VALUES (?, ?)').run(pair, side);
+    return this.db.prepare('SELECT count(*) AS n FROM asked WHERE pair = ?').get(pair)?.n === 2;
+  }
+
+  saveReveal(pair: string, reveal: Reveal): void {
+    this.db.prepare('UPDATE pairs SET reveal = ? WHERE id = ?').run(JSON.stringify(reveal), pair);
+  }
+
+  /** The reveal both keepers agreed to, or null if they have not. */
+  reveal(pair: string): Reveal | null {
+    const row = this.db.prepare('SELECT reveal FROM pairs WHERE id = ?').get(pair);
+    return typeof row?.reveal === 'string' ? (JSON.parse(row.reveal) as Reveal) : null;
+  }
+
+  /** What was sent and what became of it, for tests. No route on the server shows this. */
   transfers(
     pair: string,
   ): { route: string; place: string; sent: number; due: number; ended: string | null }[] {
@@ -211,13 +232,18 @@ export class Store {
       .all(pair) as ReturnType<Store['transfers']>;
   }
 
-  /** Every beat's inputs in order. With the starting state, these replay a pair exactly. */
-  inputs(pair: string): BeatRecord['intents'][] {
+  /** Everything needed to replay a pair exactly. */
+  recording(pair: string): Recording {
+    const row = this.db.prepare('SELECT state, cut FROM pairs WHERE id = ?').get(pair);
     const read = (text: unknown) => (typeof text === 'string' ? JSON.parse(text) : null);
-    return this.db
-      .prepare('SELECT coast, reef FROM beats WHERE pair = ? ORDER BY beat')
-      .all(pair)
-      .map(({ coast, reef }) => ({ coast: read(coast), reef: read(reef) }));
+    return {
+      seed: (read(row?.state) as LinkState).coast.waters,
+      cutAt: typeof row?.cut === 'number' ? row.cut : null,
+      inputs: this.db
+        .prepare('SELECT coast, reef FROM beats WHERE pair = ? ORDER BY beat')
+        .all(pair)
+        .map(({ coast, reef }) => ({ coast: read(coast), reef: read(reef) })),
+    };
   }
 
   sweep(): void {

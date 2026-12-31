@@ -1,3 +1,4 @@
+import type { Reveal } from '@holobiont/reveal';
 import type { FromKeeper, SeatReply, ToKeeper } from '@holobiont/protocol';
 import { CLOSED } from '@holobiont/protocol/codes';
 import { tideFamily } from '@holobiont/rules';
@@ -62,6 +63,10 @@ export interface Line {
   lost(): void;
   /** Sharing has ended because this keeper asked for it. */
   left(): void;
+  /** This keeper has asked for the reveal. The other has not, or not yet. */
+  asked(): void;
+  /** Both keepers asked, so both are shown everything. */
+  revealed(reveal: Reveal): void;
   /** There is no point trying again. */
   over(why: 'gone' | 'elsewhere'): void;
 }
@@ -147,6 +152,10 @@ export class RemoteHost implements Host {
         this.waiting.delete(message.outcome.id);
         session.listener?.hear([], message.outcome.reason ? [message.outcome.reason] : []);
         return;
+      case 'asked':
+        return this.line.asked();
+      case 'revealed':
+        return this.line.revealed(message.reveal);
       case 'left':
         this.line.left();
     }
@@ -179,6 +188,11 @@ export class RemoteHost implements Host {
   /** Stops the weather passing between this world and the other one, for good. */
   leave(): void {
     this.send({ type: 'leave' });
+  }
+
+  /** Asks to be shown what passed. It happens only if the other keeper asks too. */
+  askForReveal(): void {
+    this.send({ type: 'reveal' });
   }
 
   stop(): void {

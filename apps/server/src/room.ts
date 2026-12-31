@@ -11,6 +11,7 @@ import {
   type ReefIntent,
   type Side,
 } from '@holobiont/simulation';
+import { reveal } from '@holobiont/reveal';
 import type { Store } from './store';
 
 const SIDES = ['coast', 'reef'] as const;
@@ -64,6 +65,8 @@ export class Room {
       sharing: this.link.open,
       world: side === 'coast' ? viewCoast(this.link.coast) : viewReef(this.link.reef),
     });
+    const agreed = this.store.reveal(this.pair);
+    if (agreed) keeper.send({ type: 'revealed', reveal: agreed });
     if (!this.timer) {
       this.nextBeat = Date.now() + this.beatMs;
       this.wait();
@@ -87,7 +90,10 @@ export class Room {
     if (place?.keeper !== keeper) return;
     place.heard = Date.now();
     if (message.type === 'hand') place.hand = message.hand;
-    else if (message.type === 'leave') this.cut(keeper);
+    else if (message.type === 'leave') {
+      this.cut();
+      keeper.send({ type: 'left' });
+    } else if (message.type === 'reveal') this.ask(side, keeper);
     else this.take(side, place, message);
   }
 
@@ -106,11 +112,25 @@ export class Room {
   }
 
   /** Ends the sharing at once, whatever is on its way. The other keeper is not told. */
-  private cut(keeper: Keeper): void {
+  private cut(): void {
     const { state, settled } = cutLink(this.link);
     this.store.saveCut(this.pair, state, settled);
     this.link = state;
-    keeper.send({ type: 'left' });
+  }
+
+  /**
+   * Shows both keepers everything that passed, once both have asked. The first to ask is told only that they asked,
+   * and the other is told nothing. The sharing ends first, so nobody can play on knowing how it works.
+   */
+  private ask(side: Side, keeper: Keeper): void {
+    if (!this.store.ask(this.pair, side)) return keeper.send({ type: 'asked' });
+    if (!this.store.reveal(this.pair)) {
+      if (this.link.open) this.cut();
+      this.store.saveReveal(this.pair, reveal(this.store.recording(this.pair), this.link));
+    }
+    const agreed = this.store.reveal(this.pair);
+    if (agreed)
+      for (const place of this.places.values()) place.keeper.send({ type: 'revealed', reveal: agreed });
   }
 
   private wait(): void {

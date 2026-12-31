@@ -7,6 +7,7 @@ import {
   type Sighting,
   type Test,
 } from '@holobiont/scientist';
+import { fill, push, text } from './page';
 import type { Action } from './readout';
 
 const WORDS = {
@@ -92,15 +93,15 @@ export class Notebook {
     return { key: 'notebook', title: 'Notebook', note, ready: true, press: open };
   }
 
-  /** Fills the page and wires up its buttons. Called again after every one of them. */
-  show(page: HTMLElement, close: () => void): void {
+  /** Fills the sheet and wires up its buttons. Called again after every one of them. */
+  show(close: () => void): void {
     const { side, scientist } = this;
     const again = (change: () => void) => () => {
       change();
       this.save();
-      this.show(page, close);
+      this.show(close);
     };
-    const body: Node[] = [text('h2', 'Notebook')];
+    const body: Node[] = [];
     if (this.on) {
       const report = scientist.report();
       body.push(text('p', verdictText(report, side), 'verdict'));
@@ -134,9 +135,7 @@ export class Notebook {
         again(() => (this.on = !this.on)),
       ),
     );
-    const done = push('Close', close);
-    done.className = 'done';
-    page.replaceChildren(...body, choices, done);
+    fill('Notebook', [...body, choices], close);
   }
 
   private trial({ idea, trying }: Report, again: (change: () => void) => () => void): Node[] {
@@ -190,19 +189,4 @@ function describe({ id, expected, seen, sentBeats, lean, experiment }: Test, sid
     `Test ${id}, ${sent}${what}. Beats of ${WORDS[side].falling}: weather called for ${Math.round(expected.weather)}, ` +
     `an answer for ${Math.round(expected.answer)}, and there were ${seen}. ${closer}`
   );
-}
-
-function text(tag: string, words: string, className = ''): HTMLElement {
-  const node = document.createElement(tag);
-  node.textContent = words;
-  node.className = className;
-  return node;
-}
-
-function push(words: string, press: () => void): HTMLButtonElement {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.textContent = words;
-  button.addEventListener('click', press);
-  return button;
 }

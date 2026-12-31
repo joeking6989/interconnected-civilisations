@@ -1,3 +1,4 @@
+import type { Reveal } from '@holobiont/reveal';
 import type {
   CoastEvent,
   CoastView,
@@ -56,6 +57,8 @@ const from = <Hand extends z.ZodType, Deed extends z.ZodType>(hand: Hand, deed: 
       deed,
     }),
     z.strictObject({ type: z.literal('leave') }),
+    /** Asks to be shown everything that passed. It needs both keepers to ask. */
+    z.strictObject({ type: z.literal('reveal') }),
   ]);
 /** Everything a keeper may send, which depends on which world is theirs. */
 export const FROM_KEEPER = { coast: from(coastHand, coastDeed), reef: from(reefHand, reefDeed) } as const;
@@ -87,6 +90,8 @@ export type ToKeeper =
       readonly outcomes: readonly DeedOutcome[];
     }
   | { readonly type: 'outcome'; readonly outcome: DeedOutcome }
+  | { readonly type: 'asked' }
+  | { readonly type: 'revealed'; readonly reveal: Reveal }
   | { readonly type: 'left' };
 
 export const OPEN_REQUEST = z.strictObject({ side: z.enum(['coast', 'reef']), consent: z.literal(true) });

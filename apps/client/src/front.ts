@@ -121,6 +121,8 @@ export function openFrontDoor(game: Game): void {
               missed > 0 ? 'You are back. Your world sheltered while you were away.' : 'You are back.',
             ),
           lost: () => game.say('Connection lost. Your world is sheltering until you are back.', 60),
+          asked: () => game.say('Asked. You will both be shown if they ask too.', 8),
+          revealed: (reveal) => game.showReveal(reveal),
           left: () => game.say('Sharing has stopped. This world is yours alone now.', 8),
           over: (why) => {
             home();
@@ -139,6 +141,14 @@ export function openFrontDoor(game: Game): void {
     const host = hosted;
     showMenu('Your shared world is still running.', [
       { title: 'Keep playing', press: hideMenu },
+      {
+        title: 'Ask for the reveal',
+        note: "Shows you both everything that passed, and ends the sharing. Only if they ask too. They won't be told you did",
+        press: () => {
+          host.askForReveal();
+          hideMenu();
+        },
+      },
       { title: 'Leave for now', note: 'Your world shelters until you come back', press: home },
       {
         title: 'Stop sharing for good',

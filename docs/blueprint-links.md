@@ -19,5 +19,7 @@
 | The ferry leaks from the second full night                    | It gives the timber choice a reason every keeper can see, and refusing it still leaves the night winnable         |
 | River soil always reaches the west bed                        | One river has one mouth, so a keeper can learn it. The tide family's own silt still moves from side to side       |
 | Soil caught in the trap leaves for the gardens                | The gardens arrive with step 17. Until then it leaves the ledger as `~garden`, so it can never be counted twice   |
+| The Reveal is given only when both keepers ask                | It shows each what the other did, so it is not one person's to open. Asking ends the sharing for both             |
+| The study controls are not wired into the game                | They would be a pretend partner outside an agreed study. Only the tests run them                                  |
 | No internal observer path                                     | The plan wants it off by default. Nothing needs it before the Reveal, so there is nothing to leave on by mistake  |
 | A one-screen "both sides" mode arrives in step 07, not 12     | Without a public server it is the only way for one person to see the exchange                                     |

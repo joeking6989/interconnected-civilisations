@@ -192,7 +192,7 @@ describe('a restart', () => {
     expect(canonical(saved())).toBe(before);
 
     let state = seed;
-    for (const { coast: ours, reef: theirs } of store.inputs(pair)) {
+    for (const { coast: ours, reef: theirs } of store.recording(pair).inputs) {
       ({ state } = stepLink(state, { coast: ours, reef: theirs }));
       state = {
         ...state,
@@ -322,5 +322,55 @@ describe('seats and invites', () => {
     vi.setSystemTime(Date.now() + LIFETIME.pair);
     store.sweep();
     expect(store.pairs).toBe(0);
+  });
+});
+
+describe('the reveal', () => {
+  const told = ({ heard }: ReturnType<typeof arrive>) => heard.filter(({ type }) => type === 'revealed');
+
+  it('needs both keepers, and never tells one that the other has asked', () => {
+    const [coast, reef] = [arrive('coast'), arrive('reef')];
+    coast.hand(BEAM);
+    beats(12);
+    const before = reef.heard.length;
+    coast.say({ type: 'reveal' });
+    coast.say({ type: 'reveal' });
+    expect(coast.heard.filter(({ type }) => type === 'asked')).toHaveLength(2);
+    expect(reef.heard).toHaveLength(before);
+    expect(saved().open).toBe(true);
+    expect(store.reveal(pair)).toBeNull();
+
+    reef.say({ type: 'reveal' });
+    expect(saved().open).toBe(false);
+    for (const keeper of [coast, reef]) {
+      expect(told(keeper)).toMatchObject([
+        { reveal: { exact: true, beats: 12, passages: [{ route: 'surface-light', place: 'west' }] } },
+      ]);
+    }
+  });
+
+  it('is waiting for whoever was away, and stays the same afterwards', () => {
+    const [coast, reef] = [arrive('coast'), arrive('reef')];
+    coast.hand(BEAM);
+    beats(10);
+    coast.say({ type: 'reveal' });
+    coast.leave();
+    reef.say({ type: 'reveal' });
+    beats(20);
+    const back = arrive('coast');
+    expect(told(back)).toEqual(told(reef));
+    beats(5);
+    expect(saved().beat).toBe(35);
+  });
+
+  it('still works for a pair who stopped sharing earlier', () => {
+    const [coast, reef] = [arrive('coast'), arrive('reef')];
+    coast.hand(BEAM);
+    beats(9);
+    reef.say({ type: 'leave' });
+    beats(30);
+    coast.say({ type: 'reveal' });
+    reef.say({ type: 'reveal' });
+    expect(told(coast)).toMatchObject([{ reveal: { exact: true, beats: 39 } }]);
   });
 });

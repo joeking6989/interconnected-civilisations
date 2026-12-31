@@ -12,6 +12,7 @@ import {
   type ReefEvent,
   type ReefView,
 } from '@holobiont/simulation';
+import { reveal, type Inputs, type Reveal } from '@holobiont/reveal';
 import type { Session, WorldEvent, WorldState } from './session';
 
 /** Keeps time for the worlds on screen. */
@@ -74,10 +75,11 @@ export class SoloHost<
 /** Both worlds on one device, for one visitor who switches seats. Always labelled as that, never as a partner. */
 export class TwoSeatHost implements Host {
   private link: LinkState;
+  private readonly inputs: Inputs[] = [];
   private sent = 0;
 
   constructor(
-    seed: string,
+    private readonly seed: string,
     private readonly coast: Session<CoastView, CoastAction, CoastEvent>,
     private readonly reef: Session<ReefView, ReefAction, ReefEvent>,
   ) {
@@ -93,9 +95,16 @@ export class TwoSeatHost implements Host {
     reef.elapsed = coast.elapsed;
     if (!due) return;
     const named = <Action>(action: Action) => ({ ...action, id: String(this.sent++) });
-    const step = stepLink(this.link, { coast: coast.take().map(named), reef: reef.take().map(named) });
+    const taken = { coast: coast.take().map(named), reef: reef.take().map(named) };
+    this.inputs.push(taken);
+    const step = stepLink(this.link, taken);
     this.link = step.state;
     if (step.coast) coast.land(viewCoast(step.coast.state), step.coast.events, reasons(step.coast.outcomes));
     if (step.reef) reef.land(viewReef(step.reef.state), step.reef.events, reasons(step.reef.outcomes));
+  }
+
+  /** One visitor kept both sides, so there is nobody else to ask. */
+  reveal(): Reveal {
+    return reveal({ seed: this.seed, inputs: this.inputs, cutAt: null }, this.link);
   }
 }

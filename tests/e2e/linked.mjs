@@ -259,6 +259,34 @@ check(
 );
 check('the other keeper is not told', !/"left"|sharing":false/.test(words(coast)));
 
+// Both keepers ask to be shown what passed. The first to ask gets nothing until the second does.
+const askFor = async ({ page }) => {
+  await page.locator('#leave').click();
+  await press(page, 'Ask for the reveal');
+  await sleep(700);
+};
+await askFor(coast);
+check('one keeper asking shows neither anything', !/"revealed"/.test(words(coast) + words(reef)));
+check('the other keeper is not told they asked', !/"asked"/.test(words(reef)));
+await askFor(reef);
+const revealed = [coast, reef].map(({ heard }) =>
+  heard.map((text) => JSON.parse(text)).find(({ type }) => type === 'revealed'),
+);
+check(
+  'both are shown the same thing once both ask',
+  revealed[0] && JSON.stringify(revealed[0]) === JSON.stringify(revealed[1]),
+);
+check(
+  'it replays to exactly the saved worlds',
+  revealed[0]?.reveal.exact === true,
+  `${revealed[0]?.reveal.beats} beats`,
+);
+const passed = revealed[0]?.reveal.passages.reduce((sum, { beats }) => sum + beats, 0);
+const crossed = db.prepare('SELECT count(*) AS n FROM transfers').get().n;
+check('and lists what the database says crossed', passed === crossed, `${passed} beats, ${crossed} grains`);
+await coast.shoot('reveal');
+await reef.shoot('reveal');
+
 await browser.close();
 server.kill('SIGTERM');
 // A dropped connection is expected here: the server was restarted on purpose.

@@ -1,10 +1,13 @@
+import type { Reveal } from '@holobiont/reveal';
 import type { Side } from '@holobiont/simulation';
 import { Sound } from './audio';
 import { Coach } from './coach';
 import { CoastWorld } from './coast/world';
 import { TwoSeatHost, type Host } from './host';
 import { Hud } from './hud';
+import { fill, sheet } from './page';
 import { ReefWorld } from './reef/world';
+import { revealPage } from './reveal';
 import { Screen } from './scene/screen';
 import type { Action, Readout } from './readout';
 import type { Listener, Session, WorldEvent } from './session';
@@ -16,8 +19,6 @@ const TRY = {
     'You keep both sides. Hold the light on the dark water at either edge, then go to the reef and watch the kelp.',
   reef: 'Press below a tall vent and drag up into it. Hold it there, then go to the lighthouse and watch the sky.',
 };
-
-const page = document.getElementById('notebook') as HTMLElement;
 
 /** Runs whichever world is on screen, and whatever is keeping its time. */
 export class Game implements Listener {
@@ -56,24 +57,26 @@ export class Game implements Listener {
     return (this.worlds.reef ??= new ReefWorld(this.seed));
   }
 
-  /** Opens the notebook. A solo world waits while it is being read. A shared one cannot. */
-  private read(): void {
-    const { world, solo } = this;
-    world.session.paused = solo;
-    world.session.drop();
-    page.hidden = false;
-    world.notebook.show(page, () => this.closeNotebook());
+  /** Opens something to read. A solo world waits while it is open. A shared one cannot. */
+  private read(show: (close: () => void) => void): void {
+    this.world.session.paused = this.solo;
+    this.world.session.drop();
+    show(() => this.putAway());
   }
 
-  private closeNotebook(): void {
-    if (page.hidden) return;
-    page.hidden = true;
+  private putAway(): void {
+    if (sheet.hidden) return;
+    sheet.hidden = true;
     this.world.session.paused = false;
+  }
+
+  showReveal(reveal: Reveal): void {
+    this.read((close) => fill('What passed between', revealPage(reveal), close));
   }
 
   /** Puts a world on screen and starts listening to it. */
   look(side: Side): void {
-    this.closeNotebook();
+    this.putAway();
     this.world.session.drop();
     this.hud.clear();
     this.world = this.open(side);
@@ -110,7 +113,7 @@ export class Game implements Listener {
 
   /** Leaves whatever is being played. The world stays on screen behind the menu. */
   stop(): void {
-    this.closeNotebook();
+    this.putAway();
     this.host?.stop?.();
     this.host = null;
     this.coach.dismiss();
@@ -171,15 +174,27 @@ export class Game implements Listener {
 
   private actions({ actions }: Readout): Action[] {
     const { state } = this.world.session;
-    const notebook = state.lesson === null ? [this.world.notebook.action(() => this.read())] : [];
+    const notebook =
+      state.lesson === null
+        ? [this.world.notebook.action(() => this.read((close) => this.world.notebook.show(close)))]
+        : [];
     if (this.solo) return [...actions, ...notebook];
     // Time shared with another world cannot be hurried.
     const list = [...actions.filter(({ key }) => key !== 'rest'), ...notebook];
-    if (this.host instanceof TwoSeatHost) {
+    const { host } = this;
+    if (host instanceof TwoSeatHost) {
       const other: Side = this.world.side === 'coast' ? 'reef' : 'coast';
       const title = other === 'reef' ? 'Go to the reef' : 'Go to the lighthouse';
       const press = () => this.sit(other);
       list.push({ key: 'seat', title, note: 'You are playing both sides', ready: true, press });
+      const show = () => this.showReveal(host.reveal());
+      list.push({
+        key: 'reveal',
+        title: 'See what passed',
+        note: 'Everything that crossed',
+        ready: true,
+        press: show,
+      });
     }
     return list;
   }
