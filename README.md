@@ -16,7 +16,9 @@ npm run check    # types, lint, tests, build
 npm start        # serve the finished build on http://127.0.0.1:8787
 ```
 
-`GET /health` reports the version and the exact commit that was built.
+`GET /health` reports the version and the exact commit that was built. `GET /ready` says whether the server can keep
+shared worlds. Settings are listed in `.env.example`. Shared worlds are kept in one SQLite file, which one server process
+may use at a time.
 
 To watch a scripted player learn either game in a real browser, lessons and one full night (needs Chrome):
 
@@ -24,6 +26,12 @@ To watch a scripted player learn either game in a real browser, lessons and one 
 npm run dev -- --port 5188 --host 127.0.0.1
 node tests/e2e/play.mjs coast evening 1
 node tests/e2e/play.mjs reef evening 1
+```
+
+To play a linked pair in two browsers against the built server:
+
+```sh
+npm run build && node tests/e2e/linked.mjs
 ```
 
 After any deliberate change to the rule file, run `npm run rules:pin`.
@@ -39,6 +47,10 @@ the kelp clear of silt, steer round the coral, and send the diver when there is 
 
 Both teach themselves one thing at a time, in short lessons.
 
+**Together.** Light sent into the deep water off the coast falls on the reef's kelp two seconds later. Warm water pushed up
+a reef vent falls on the coast as rain three seconds later. Share a world from the menu with a one-use invite, or try
+both sides on one screen.
+
 ## Where things are
 
 | Path                        | What it does                                              |
@@ -47,7 +59,8 @@ Both teach themselves one thing at a time, in short lessons.
 | `packages/rules`            | Reads and validates that file                             |
 | `packages/simulation`       | The world itself: pure, deterministic, double-entry books |
 | `apps/client`               | What the player sees and touches, one folder per world    |
-| `apps/server`               | Serves the client and `/health`                           |
+| `packages/protocol`         | Every message a player may send, and what comes back      |
+| `apps/server`               | Serves the client and keeps shared worlds                 |
 | `docs/laws.md`              | The physics in words                                      |
 | `docs/build-evidence`       | What was tested at each build step, and what is not done  |
 

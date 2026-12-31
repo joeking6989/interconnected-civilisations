@@ -128,6 +128,7 @@ function fullTidesCard(lead?: string): Card {
     lines: [
       `Each night the nursery and the hall need ${BUBBLES} bubbles each. A home that goes without falls dark until you fill it again.`,
       'Mud builds up in the intake a little every night and the spring runs cooler. Send the diver when you can spare the air.',
+      'Water pushed up into the tall vents on either side leaves the reef.',
     ],
     button: 'Start night 1',
   };

@@ -10,8 +10,8 @@ import { Session, type Touch } from '../session';
 export class CoastSession extends Session<CoastView, CoastAction, CoastEvent> {
   mode: BeamMode = 'narrow';
 
-  protected hand({ to }: Touch): CoastAction | null {
-    return this.canShine ? { kind: 'beam', aim: to, mode: this.mode } : null;
+  protected hand({ to }: Touch): CoastAction {
+    return { kind: 'beam', aim: to, mode: this.mode };
   }
 
   protected acted({ lens }: CoastView): boolean {
@@ -34,13 +34,12 @@ export class CoastSession extends Session<CoastView, CoastAction, CoastEvent> {
     return this.touch?.to ?? null;
   }
 
-  /** Whether a beam sent on the next beat would be accepted. Used to answer the hand before the beat lands. */
-  get canShine(): boolean {
+  get able(): boolean {
     const { lens, ledger } = this.state;
     return !lens.tooHot && lens.hold.recovering === 0 && balance(ledger, 'light', 'lamp') > 0;
   }
 
   get shining(): boolean {
-    return this.aim !== null && this.canShine;
+    return this.aim !== null && this.able;
   }
 }

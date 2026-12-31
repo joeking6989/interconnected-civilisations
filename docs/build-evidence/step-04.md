@@ -6,7 +6,7 @@ Tested in headless Chrome with a software renderer, at 390x844, 360x640 and 1280
 
 - **Direct control.** Hold and drag the lamp. A helmsman steers for light that lands within sight of the boat,
   trusts it for 3 more beats once it goes out, then drifts. The light lands exactly under the finger.
-- **A whole tide in the real client.** `tests/e2e/play-coast.mjs`, seed `evening`, using pointer and button
+- **A whole tide in the real client.** `tests/e2e/play.mjs coast`, seed `evening`, using pointer and button
   events only: skiff home at beat 53, ferry home at beat 153, scout finished at beat 156, all three districts met
   when the tide turned, no page errors. It ran at real speed.
 - **Scripted keeper, 12 seeds, 3 tides each:** every district kept awake on every tide.

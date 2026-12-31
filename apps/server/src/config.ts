@@ -2,6 +2,8 @@ export interface ServerConfig {
   readonly mode: 'development' | 'production';
   readonly host: string;
   readonly port: number;
+  /** Where shared worlds are kept. */
+  readonly dataFile: string;
 }
 
 /** Reads settings from the environment. Throws on anything malformed, so a bad deploy never starts. */
@@ -19,5 +21,7 @@ export function readConfig(env: Record<string, string | undefined>): ServerConfi
   if (!/^\d+$/.test(rawPort) || port < 1 || port > 65535) {
     throw new Error(`PORT must be a whole number from 1 to 65535, got "${rawPort}"`);
   }
-  return { mode, host, port };
+  const dataFile = env.DATA_FILE ?? 'data/holobiont.sqlite';
+  if (dataFile.trim() === '') throw new Error('DATA_FILE must name a file');
+  return { mode, host, port, dataFile };
 }

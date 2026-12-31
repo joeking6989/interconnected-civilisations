@@ -28,6 +28,10 @@ power and the heat that goes with them. Both worked examples in the blueprint st
 A hold lasts at most 4 beats, then needs 2 beats to recover. Received energy is never passed on by itself.
 Only a new action, paid for locally, sends anything.
 
+An effect lands on the exact beat it is due or it is lost. If the receiver is away on that beat, nothing is saved up for
+later, so a dropped connection can never look like a burst of signals. If either keeper stops sharing, whatever is on
+its way is lost and the link never reopens.
+
 ## Where everything comes from and goes
 
 | Unit   | Comes from                                 | Turns into or leaves as                     |

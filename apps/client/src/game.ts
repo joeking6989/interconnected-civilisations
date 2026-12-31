@@ -7,8 +7,15 @@ import { Hud } from './hud';
 import { ReefWorld } from './reef/world';
 import { Screen } from './scene/screen';
 import type { Action, Readout } from './readout';
-import type { Listener, WorldEvent } from './session';
+import type { Listener, Session, WorldEvent } from './session';
 import type { World } from './world';
+
+/** What to try from each seat when one visitor is playing both. */
+const TRY = {
+  coast:
+    'You keep both sides. Hold the light on the dark water at either edge, then go to the reef and watch the kelp.',
+  reef: 'Press below a tall vent and drag up into it. Hold it there, then go to the lighthouse and watch the sky.',
+};
 
 /** Runs whichever world is on screen, and whatever is keeping its time. */
 export class Game implements Listener {
@@ -21,6 +28,8 @@ export class Game implements Listener {
   private sound: Sound | undefined;
   /** Lessons and cards belong to solo play. Shared time cannot stop for one reader. */
   private solo = true;
+  /** Seats that have already had their opening hint. */
+  private readonly told = new Set<Side>();
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -65,17 +74,25 @@ export class Game implements Listener {
   playTwoSeats(): void {
     this.solo = false;
     this.host = new TwoSeatHost(this.seed, this.coast.session, this.reef.session);
-    this.look('coast');
+    this.sit('coast');
   }
 
-  playHosted(side: Side, host: Host): void {
+  private sit(side: Side): void {
+    this.look(side);
+    if (this.told.has(side)) return;
+    this.told.add(side);
+    this.hud.say(TRY[side], 10);
+  }
+
+  playHosted(side: Side, host: (session: Session) => Host): void {
     this.solo = false;
     this.look(side);
-    this.host = host;
+    this.host = host(this.world.session);
   }
 
   /** Leaves whatever is being played. The world stays on screen behind the menu. */
   stop(): void {
+    this.host?.stop?.();
     this.host = null;
     this.coach.dismiss();
     this.world.session.drop();
@@ -99,7 +116,8 @@ export class Game implements Listener {
     // Any news worth seeing brings time back to its normal pace.
     if (events.length > 0) world.session.speed = 1;
     for (const reason of refused) {
-      const text = world.refusal(reason);
+      const text =
+        reason === 'stale' ? 'That took too long to get through. Press it again.' : world.refusal(reason);
       if (text) this.hud.say(text, 3);
     }
     if (!this.solo) return;
@@ -139,7 +157,7 @@ export class Game implements Listener {
     if (this.host instanceof TwoSeatHost) {
       const other: Side = this.world.side === 'coast' ? 'reef' : 'coast';
       const title = other === 'reef' ? 'Go to the reef' : 'Go to the lighthouse';
-      const press = () => this.look(other);
+      const press = () => this.sit(other);
       list.push({ key: 'seat', title, note: 'You are playing both sides', ready: true, press });
     }
     return list;

@@ -87,7 +87,7 @@ export class ReefStage extends Stage {
     this.homes.update(state, delta, this.time);
     for (const bed of this.beds) bed.update(state, delta, this.time);
     this.bubbles.update(previous, state, phase, delta, this.time);
-    this.current.update(drawn ?? state.current, drawn ? session.canPush : true, delta, this.time);
+    this.current.update(drawn ?? state.current, drawn ? session.able : true, delta, this.time);
     this.intake.update(state, this.time);
     this.diver.update(state, delta, this.time);
     this.vents.update(state, delta, this.time);

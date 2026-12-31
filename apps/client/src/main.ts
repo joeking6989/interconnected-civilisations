@@ -2,10 +2,8 @@ import '@fontsource/barlow/latin-400.css';
 import '@fontsource/barlow/latin-600.css';
 import '@fontsource/josefin-sans/latin-600.css';
 import './style.css';
-import type { Side } from '@holobiont/simulation';
-import { hasGraduated } from './coach';
+import { openFrontDoor } from './front';
 import { Game } from './game';
-import { hideMenu, showMenu } from './menu';
 
 const canvas = document.getElementById('sea') as HTMLCanvasElement;
 const seed = new URLSearchParams(location.search).get('seed') ?? crypto.randomUUID();
@@ -36,44 +34,7 @@ const reframe = new ResizeObserver(() =>
 reframe.observe(header);
 reframe.observe(panel);
 
-const WORLDS: Record<Side, { title: string; note: string }> = {
-  coast: { title: 'Keep the lighthouse', note: 'Guide the supply boats home through the fog' },
-  reef: { title: 'Keep the reef', note: 'Push air down to the homes under the sea' },
-};
-
-function play(side: Side, lessons: boolean): void {
-  hideMenu();
-  game.playSolo(side, lessons);
-}
-
-function choose(side: Side): void {
-  if (!hasGraduated(side)) return play(side, true);
-  game.look(side);
-  showMenu('You have already done these lessons.', [
-    { title: 'Start night 1', press: () => play(side, false) },
-    { title: 'Do the lessons again', press: () => play(side, true) },
-    { title: 'Back', press: home },
-  ]);
-}
-
-function home(): void {
-  game.stop();
-  showMenu('A town above the water. A town below it. Pick one and keep it alive.', [
-    { ...WORLDS.coast, press: () => choose('coast') },
-    { ...WORLDS.reef, press: () => choose('reef') },
-    {
-      title: 'Try both sides on this device',
-      note: 'Swap between them and see what one does to the other',
-      press: () => {
-        hideMenu();
-        game.playTwoSeats();
-        game.say('You are playing both sides. Swap whenever you like. The other side keeps going.', 8);
-      },
-    },
-  ]);
-}
-home();
-document.getElementById('leave')?.addEventListener('click', home);
+openFrontDoor(game);
 
 const soundButton = document.getElementById('sound') as HTMLButtonElement;
 const soundIsOn = () => soundButton.getAttribute('aria-pressed') === 'true';

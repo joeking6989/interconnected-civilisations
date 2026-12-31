@@ -1,0 +1,191 @@
+import type { CoastHand, DeedOutcome, FromKeeper, ReefHand, ToKeeper } from '@holobiont/protocol';
+import { tideFamily, type RouteName } from '@holobiont/rules';
+import {
+  cutLink,
+  stepLink,
+  viewCoast,
+  viewReef,
+  type Intent,
+  type LinkState,
+  type Outcome,
+  type ReefIntent,
+  type Side,
+} from '@holobiont/simulation';
+import type { Store } from './store';
+
+const SIDES = ['coast', 'reef'] as const;
+const PAID_BY: Record<Side, RouteName> = { coast: 'surface-light', reef: 'reef-rain' };
+type Deed = Extract<FromKeeper, { type: 'deed' }>;
+
+/** One keeper who is connected right now. */
+export interface Keeper {
+  send(message: ToKeeper): void;
+  close(code: number, reason: string): void;
+}
+
+interface Place {
+  readonly keeper: Keeper;
+  hand: CoastHand | ReefHand | null;
+  deeds: Deed[];
+  heard: number;
+}
+
+/**
+ * Keeps time for one pair. Everything in it happens on a beat, in the order it arrived, and is on disk before anyone
+ * is told. The clock runs while at least one keeper is here. A keeper who is away is sheltered: their world waits.
+ */
+export class Room {
+  private readonly places = new Map<Side, Place>();
+  private timer: NodeJS.Timeout | null = null;
+  private nextBeat = 0;
+  private link: LinkState;
+
+  constructor(
+    private readonly pair: string,
+    private readonly store: Store,
+    private readonly beatMs: number,
+    private readonly onEmpty: () => void,
+  ) {
+    this.link = store.load(pair);
+  }
+
+  /** How long a keeper can go unheard before they count as away. */
+  private silence(side: Side): number {
+    return tideFamily.routes[PAID_BY[side]].expiryBeats * this.beatMs;
+  }
+
+  join(side: Side, keeper: Keeper, replaced: number): void {
+    this.places.get(side)?.keeper.close(replaced, 'opened somewhere else');
+    this.places.set(side, { keeper, hand: null, deeds: [], heard: Date.now() });
+    keeper.send({
+      type: 'welcome',
+      side,
+      beat: this.link.beat,
+      sharing: this.link.open,
+      world: side === 'coast' ? viewCoast(this.link.coast) : viewReef(this.link.reef),
+    });
+    if (!this.timer) {
+      this.nextBeat = Date.now() + this.beatMs;
+      this.wait();
+    }
+  }
+
+  part(side: Side, keeper: Keeper): void {
+    if (this.places.get(side)?.keeper !== keeper) return;
+    this.places.delete(side);
+    if (this.places.size === 0) this.stop();
+  }
+
+  stop(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.onEmpty();
+  }
+
+  hear(side: Side, keeper: Keeper, message: FromKeeper): void {
+    const place = this.places.get(side);
+    if (place?.keeper !== keeper) return;
+    place.heard = Date.now();
+    if (message.type === 'hand') place.hand = message.hand;
+    else if (message.type === 'leave') this.cut(keeper);
+    else this.take(side, place, message);
+  }
+
+  private take(side: Side, place: Place, deed: Deed): void {
+    const answered = this.store.outcome(this.pair, side, deed.id);
+    if (answered) return place.keeper.send({ type: 'outcome', outcome: answered });
+    if (place.deeds.some(({ id }) => id === deed.id)) return;
+    const age = this.link.beat - deed.beat;
+    if (age >= 0 && age <= tideFamily.routes[PAID_BY[side]].expiryBeats) {
+      place.deeds.push(deed);
+      return;
+    }
+    const outcome: DeedOutcome = { id: deed.id, beat: this.link.beat, accepted: false, reason: 'stale' };
+    this.store.answer(this.pair, side, outcome);
+    place.keeper.send({ type: 'outcome', outcome });
+  }
+
+  /** Ends the sharing at once, whatever is on its way. The other keeper is not told. */
+  private cut(keeper: Keeper): void {
+    const { state, settled } = cutLink(this.link);
+    this.store.saveCut(this.pair, state, settled);
+    this.link = state;
+    keeper.send({ type: 'left' });
+  }
+
+  private wait(): void {
+    this.timer = setTimeout(
+      () => {
+        try {
+          this.beat();
+        } catch (error) {
+          this.fail(error);
+        }
+        if (!this.timer) return;
+        // A stalled server carries on from now. It never plays missed beats in a burst.
+        this.nextBeat = Math.max(this.nextBeat + this.beatMs, Date.now());
+        this.wait();
+      },
+      Math.max(0, this.nextBeat - Date.now()),
+    );
+  }
+
+  /** Nothing was saved, so nothing happened. Everyone is hung up on and can come back to the last saved beat. */
+  private fail(error: unknown): void {
+    console.error(
+      `A pair stopped at beat ${this.link.beat}: ${error instanceof Error ? error.message : 'unknown'}`,
+    );
+    for (const { keeper } of this.places.values()) keeper.close(1011, 'try again');
+    this.places.clear();
+    this.stop();
+  }
+
+  /** What a keeper wants done this beat, or null if they are not here to want anything. */
+  private intents(side: Side): ((CoastHand | ReefHand | Deed['deed']) & { id: string })[] | null {
+    const place = this.places.get(side);
+    if (!place || Date.now() - place.heard > this.silence(side)) return null;
+    const deeds = place.deeds.splice(0).map(({ id, deed }) => ({ ...deed, id }));
+    // Colons cannot appear in a keeper's own ids, so a hand can never be mistaken for a deed.
+    return [...deeds, ...(place.hand ? [{ ...place.hand, id: `hand:${this.link.beat}` }] : [])];
+  }
+
+  private beat(): void {
+    const { beat } = this.link;
+    // Each keeper's messages were checked against their own side's schema when they arrived.
+    const intents = {
+      coast: this.intents('coast') as Intent[] | null,
+      reef: this.intents('reef') as ReefIntent[] | null,
+    };
+    const step = stepLink(this.link, intents);
+    // The deeds table remembers every answer for good, so the world does not need to carry its own copy.
+    const state: LinkState = {
+      ...step.state,
+      coast: { ...step.state.coast, outcomes: {} },
+      reef: { ...step.state.reef, outcomes: {} },
+    };
+    const answers = (outcomes: readonly Outcome[] = []) =>
+      outcomes.filter(({ id }) => !id.startsWith('hand:')) as DeedOutcome[];
+    const outcomes = { coast: answers(step.coast?.outcomes), reef: answers(step.reef?.outcomes) };
+    this.store.saveBeat(this.pair, {
+      beat,
+      state,
+      intents,
+      outcomes,
+      sent: step.sent,
+      settled: step.settled,
+    });
+    this.link = state;
+
+    for (const side of SIDES) {
+      const taken = step[side];
+      if (!taken) continue;
+      this.places.get(side)?.keeper.send({
+        type: 'beat',
+        beat: state.beat,
+        world: side === 'coast' ? viewCoast(state.coast) : viewReef(state.reef),
+        events: taken.events,
+        outcomes: outcomes[side],
+      });
+    }
+  }
+}

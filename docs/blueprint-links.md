@@ -9,8 +9,11 @@
 
 ## Deviations from the plan
 
-| What                                                          | Why                                                                         |
-| ------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| One quantum (the grain) joins the beat law to the tide ledger | Claude's review point C1, accepted in Council Room 543. See `laws.md`       |
-| A second boat, the ferry, sails at beat 90 of each tide       | The balance sweep showed a skilled keeper finishing in 25 s of a 120 s tide |
-| `protocol`, `art` and `scientist` folders are not created yet | They arrive with the step that fills them, so there are no empty packages   |
+| What                                                          | Why                                                                                                              |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| One quantum (the grain) joins the beat law to the tide ledger | Claude's review point C1, accepted in Council Room 543. See `laws.md`                                            |
+| A second boat, the ferry, sails at beat 90 of each tide       | The balance sweep showed a skilled keeper finishing in 25 s of a 120 s tide                                      |
+| `art` and `scientist` folders are not created yet             | They arrive with the step that fills them, so there are no empty packages                                        |
+| Hands are sent as a state, and only button presses carry ids  | A held lamp is one thing that lasts, not eight commands. A lost or repeated message cannot change the rhythm     |
+| No internal observer path                                     | The plan wants it off by default. Nothing needs it before the Reveal, so there is nothing to leave on by mistake |
+| A one-screen "both sides" mode arrives in step 07, not 12     | Without a public server it is the only way for one person to see the exchange                                    |

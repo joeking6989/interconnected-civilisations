@@ -1,11 +1,24 @@
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { createServer, type Server, type ServerResponse } from 'node:http';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
+import { JOIN_REQUEST, OPEN_REQUEST, type SeatReply } from '@holobiont/protocol';
+import { Limits } from './limit';
+import { isOwnSite, Play } from './play';
+import type { Store } from './store';
 
 export interface BuildInfo {
   readonly version: string;
   readonly sha: string;
+}
+
+export interface AppOptions {
+  readonly clientDir: string;
+  readonly build: BuildInfo;
+  readonly store: Store;
+  readonly beatMs: number;
+  /** Most pairs kept at once. Beyond this, opening another is refused. */
+  readonly mostPairs?: number;
 }
 
 const MIME: Record<string, string> = {
@@ -30,15 +43,41 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.end(JSON.stringify(body));
 }
 
-export function createApp(clientDir: string, build: BuildInfo): Server {
+/** Reads a small JSON body, or undefined if it is too big, malformed or not JSON at all. */
+async function readJson(req: IncomingMessage): Promise<unknown> {
+  if (!req.headers['content-type']?.startsWith('application/json')) return undefined;
+  let body = '';
+  for await (const chunk of req) {
+    body += String(chunk);
+    if (body.length > 1024) return undefined;
+  }
+  try {
+    return JSON.parse(body);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Closes the seats as well as the server, so nothing is left ticking. */
+export interface App {
+  readonly server: Server;
+  close(): void;
+}
+
+export function createApp({ clientDir, build, store, beatMs, mostPairs = 500 }: AppOptions): App {
+  const play = new Play(store, beatMs, mostPairs * 2);
+  const limits = new Limits(20, 0.2);
   const root = normalize(clientDir + sep);
-  return createServer((req, res) => {
+  const server = createServer((req, res) => {
     void handle().catch(() => {
       if (!res.headersSent) sendJson(res, 500, { error: 'internal' });
       else res.destroy();
     });
 
     async function handle(): Promise<void> {
+      if (req.method === 'POST' && (req.url === '/api/pairs' || req.url === '/api/join')) {
+        return openSeat(req, res, req.url);
+      }
       if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: 'method' });
       let path: string;
       try {
@@ -47,6 +86,10 @@ export function createApp(clientDir: string, build: BuildInfo): Server {
         return sendJson(res, 400, { error: 'path' });
       }
       if (path === '/health') return sendJson(res, 200, { status: 'ok', ...build });
+      if (path === '/ready') {
+        const { healthy } = store;
+        return sendJson(res, healthy ? 200 : 503, { ready: healthy });
+      }
 
       const file = join(root, path === '/' ? 'index.html' : path);
       if (path.includes('\0') || !file.startsWith(root)) return sendJson(res, 404, { error: 'not found' });
@@ -67,4 +110,31 @@ export function createApp(clientDir: string, build: BuildInfo): Server {
           .pipe(res);
     }
   });
+  play.attach(server);
+  return {
+    server,
+    close() {
+      play.close();
+      server.close();
+    },
+  };
+
+  async function openSeat(req: IncomingMessage, res: ServerResponse, path: string): Promise<void> {
+    if (!isOwnSite(req)) return sendJson(res, 403, { error: 'origin' });
+    if (!limits.take(req.socket.remoteAddress ?? '')) return sendJson(res, 429, { error: 'too many' });
+    const body = await readJson(req);
+    if (path === '/api/join') {
+      const wanted = JOIN_REQUEST.safeParse(body);
+      if (!wanted.success) return sendJson(res, 400, { error: 'request' });
+      const joined = store.join(wanted.data.invite);
+      return joined
+        ? sendJson(res, 201, joined satisfies SeatReply)
+        : sendJson(res, 410, { error: 'invite' });
+    }
+    const wanted = OPEN_REQUEST.safeParse(body);
+    if (!wanted.success) return sendJson(res, 400, { error: 'request' });
+    if (store.pairs >= mostPairs) return sendJson(res, 503, { error: 'full' });
+    const { side } = wanted.data;
+    return sendJson(res, 201, { ...store.open(side), side } satisfies SeatReply);
+  }
 }

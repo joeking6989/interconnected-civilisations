@@ -1,0 +1,233 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import type { DeedOutcome } from '@holobiont/protocol';
+import {
+  createLink,
+  type Intent,
+  type LinkState,
+  type ReefIntent,
+  type SettledTransfer,
+  type Side,
+  type Transfer,
+} from '@holobiont/simulation';
+
+const DAY = 24 * 60 * 60 * 1000;
+/** An unused invite dies after a day, a seat a week after it was last used, and a pair two weeks after that. */
+export const LIFETIME = { invite: DAY, seat: 7 * DAY, pair: 14 * DAY };
+
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS pairs (
+    id TEXT PRIMARY KEY, state TEXT NOT NULL, touched INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS seats (
+    token TEXT PRIMARY KEY, pair TEXT NOT NULL REFERENCES pairs ON DELETE CASCADE,
+    side TEXT NOT NULL, expires INTEGER NOT NULL, UNIQUE (pair, side)
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS invites (
+    code TEXT PRIMARY KEY, pair TEXT NOT NULL REFERENCES pairs ON DELETE CASCADE,
+    side TEXT NOT NULL, expires INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS beats (
+    pair TEXT NOT NULL REFERENCES pairs ON DELETE CASCADE, beat INTEGER NOT NULL,
+    coast TEXT, reef TEXT, PRIMARY KEY (pair, beat)
+  ) STRICT, WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS deeds (
+    pair TEXT NOT NULL REFERENCES pairs ON DELETE CASCADE, side TEXT NOT NULL, id TEXT NOT NULL,
+    outcome TEXT NOT NULL, PRIMARY KEY (pair, side, id)
+  ) STRICT, WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS transfers (
+    pair TEXT NOT NULL REFERENCES pairs ON DELETE CASCADE, id INTEGER NOT NULL,
+    route TEXT NOT NULL, place TEXT NOT NULL, grains INTEGER NOT NULL,
+    sent INTEGER NOT NULL, due INTEGER NOT NULL, ended TEXT, PRIMARY KEY (pair, id)
+  ) STRICT, WITHOUT ROWID;`;
+
+export interface Seat {
+  readonly pair: string;
+  readonly side: Side;
+}
+
+/** Everything one beat changed. It is written as one piece or not at all. */
+export interface BeatRecord {
+  readonly beat: number;
+  readonly state: LinkState;
+  /** What each keeper did, or null if they were away. Enough, with the seed, to replay the pair exactly. */
+  readonly intents: { readonly coast: readonly Intent[] | null; readonly reef: readonly ReefIntent[] | null };
+  readonly outcomes: Record<Side, readonly DeedOutcome[]>;
+  readonly sent: readonly Transfer[];
+  readonly settled: readonly SettledTransfer[];
+}
+
+const secret = () => randomBytes(32).toString('base64url');
+/** Only hashes are stored, so reading the database does not let anyone take a seat. */
+const hashed = (value: string) => createHash('sha256').update(value).digest('hex');
+const other = (side: Side): Side => (side === 'coast' ? 'reef' : 'coast');
+
+/** The only thing that touches the database. One process at a time may own the file. */
+export class Store {
+  private readonly db: DatabaseSync;
+
+  constructor(
+    file: string,
+    private readonly now: () => number = Date.now,
+  ) {
+    if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+    this.db = new DatabaseSync(file);
+    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;');
+    this.db.exec(SCHEMA);
+  }
+
+  private together<Result>(work: () => Result): Result {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = work();
+      this.db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  get healthy(): boolean {
+    return this.db.prepare('SELECT 1 AS ok').get()?.ok === 1;
+  }
+
+  get pairs(): number {
+    return Number(this.db.prepare('SELECT count(*) AS n FROM pairs').get()?.n);
+  }
+
+  /** Opens a pair and seats whoever asked for it. The other seat waits behind a one-use invite. */
+  open(side: Side): { seat: string; invite: string } {
+    const [id, seat, invite] = [randomUUID(), secret(), secret()];
+    this.together(() => {
+      this.db
+        .prepare('INSERT INTO pairs VALUES (?, ?, ?)')
+        .run(id, JSON.stringify(createLink(randomUUID())), this.now());
+      this.seat(seat, id, side);
+      this.db
+        .prepare('INSERT INTO invites VALUES (?, ?, ?, ?)')
+        .run(hashed(invite), id, other(side), this.now() + LIFETIME.invite);
+    });
+    return { seat, invite };
+  }
+
+  /** Swaps an invite for a seat. Unknown, used and expired invites all look the same from outside. */
+  join(invite: string): { seat: string; side: Side } | null {
+    return this.together(() => {
+      const row = this.db
+        .prepare('DELETE FROM invites WHERE code = ? RETURNING pair, side, expires')
+        .get(hashed(invite));
+      if (!row || Number(row.expires) <= this.now()) return null;
+      const [seat, side] = [secret(), row.side as Side];
+      this.seat(seat, String(row.pair), side);
+      return { seat, side };
+    });
+  }
+
+  private seat(token: string, pair: string, side: Side): void {
+    this.db
+      .prepare('INSERT INTO seats VALUES (?, ?, ?, ?)')
+      .run(hashed(token), pair, side, this.now() + LIFETIME.seat);
+  }
+
+  /** Finds the seat a token opens, and keeps it alive for another week. */
+  claim(token: string): Seat | null {
+    const row = this.db
+      .prepare('UPDATE seats SET expires = ? WHERE token = ? AND expires > ? RETURNING pair, side')
+      .get(this.now() + LIFETIME.seat, hashed(token), this.now());
+    return row ? { pair: String(row.pair), side: row.side as Side } : null;
+  }
+
+  load(pair: string): LinkState {
+    const row = this.db.prepare('SELECT state FROM pairs WHERE id = ?').get(pair);
+    if (!row) throw new Error('that pair does not exist');
+    return JSON.parse(String(row.state)) as LinkState;
+  }
+
+  /** The answer a deed got the first time, if it has been answered. */
+  outcome(pair: string, side: Side, id: string): DeedOutcome | null {
+    const row = this.db
+      .prepare('SELECT outcome FROM deeds WHERE pair = ? AND side = ? AND id = ?')
+      .get(pair, side, id);
+    return row ? (JSON.parse(String(row.outcome)) as DeedOutcome) : null;
+  }
+
+  answer(pair: string, side: Side, outcome: DeedOutcome): void {
+    this.db
+      .prepare('INSERT INTO deeds VALUES (?, ?, ?, ?)')
+      .run(pair, side, outcome.id, JSON.stringify(outcome));
+  }
+
+  saveBeat(pair: string, { beat, state, intents, outcomes, sent, settled }: BeatRecord): void {
+    this.together(() => {
+      this.saveState(pair, state);
+      this.db
+        .prepare('INSERT INTO beats VALUES (?, ?, ?, ?)')
+        .run(
+          pair,
+          beat,
+          intents.coast && JSON.stringify(intents.coast),
+          intents.reef && JSON.stringify(intents.reef),
+        );
+      for (const side of ['coast', 'reef'] as const) {
+        for (const outcome of outcomes[side]) this.answer(pair, side, outcome);
+      }
+      const insert = this.db.prepare('INSERT INTO transfers VALUES (?, ?, ?, ?, ?, ?, ?, NULL)');
+      for (const { id, route, place, grains, sent: at, due } of sent) {
+        insert.run(pair, id, route, place, grains, at, due);
+      }
+      this.settle(pair, settled);
+    });
+  }
+
+  /** Records that a keeper ended the sharing, and that whatever was on its way is lost. */
+  saveCut(pair: string, state: LinkState, settled: readonly SettledTransfer[]): void {
+    this.together(() => {
+      this.saveState(pair, state);
+      this.settle(pair, settled);
+      this.db.prepare('DELETE FROM invites WHERE pair = ?').run(pair);
+    });
+  }
+
+  private saveState(pair: string, state: LinkState): void {
+    this.db
+      .prepare('UPDATE pairs SET state = ?, touched = ? WHERE id = ?')
+      .run(JSON.stringify(state), this.now(), pair);
+  }
+
+  private settle(pair: string, settled: readonly SettledTransfer[]): void {
+    const update = this.db.prepare('UPDATE transfers SET ended = ? WHERE pair = ? AND id = ?');
+    for (const { id, end } of settled) update.run(end, pair, id);
+  }
+
+  /** What was sent and what became of it, for tests and for the later Reveal. No route on the server shows this. */
+  transfers(
+    pair: string,
+  ): { route: string; place: string; sent: number; due: number; ended: string | null }[] {
+    return this.db
+      .prepare('SELECT route, place, sent, due, ended FROM transfers WHERE pair = ? ORDER BY id')
+      .all(pair) as ReturnType<Store['transfers']>;
+  }
+
+  /** Every beat's inputs in order. With the starting state, these replay a pair exactly. */
+  inputs(pair: string): BeatRecord['intents'][] {
+    const read = (text: unknown) => (typeof text === 'string' ? JSON.parse(text) : null);
+    return this.db
+      .prepare('SELECT coast, reef FROM beats WHERE pair = ? ORDER BY beat')
+      .all(pair)
+      .map(({ coast, reef }) => ({ coast: read(coast), reef: read(reef) }));
+  }
+
+  sweep(): void {
+    this.together(() => {
+      this.db.prepare('DELETE FROM pairs WHERE touched < ?').run(this.now() - LIFETIME.pair);
+      this.db.prepare('DELETE FROM invites WHERE expires <= ?').run(this.now());
+    });
+  }
+
+  close(): void {
+    this.db.close();
+  }
+}

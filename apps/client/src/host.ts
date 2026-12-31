@@ -17,6 +17,8 @@ import type { Session, WorldEvent, WorldState } from './session';
 /** Keeps time for the worlds on screen. */
 export interface Host {
   advance(milliseconds: number): void;
+  /** Called once, when the player leaves. */
+  stop?(): void;
 }
 
 const reasons = (outcomes: readonly Outcome[]) => outcomes.flatMap(({ reason }) => (reason ? [reason] : []));

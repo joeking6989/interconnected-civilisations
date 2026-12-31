@@ -1,12 +1,14 @@
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
-import { request, type Server } from 'node:http';
+import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { createApp } from '../../apps/server/src/app';
+import { createApp, type App } from '../../apps/server/src/app';
+import { Store } from '../../apps/server/src/store';
 
-let app: Server;
+let app: App;
+let store: Store;
 let port: number;
 
 beforeAll(async () => {
@@ -14,11 +16,16 @@ beforeAll(async () => {
   await mkdir(join(dir, 'client'));
   await writeFile(join(dir, 'client', 'index.html'), '<h1>ok</h1>');
   await writeFile(join(dir, 'secret.txt'), 'secret');
-  app = createApp(join(dir, 'client'), { version: '1.2.3', sha: 'abc' });
-  await new Promise<void>((done) => app.listen(0, '127.0.0.1', done));
-  port = (app.address() as AddressInfo).port;
+  store = new Store(':memory:');
+  const build = { version: '1.2.3', sha: 'abc' };
+  app = createApp({ clientDir: join(dir, 'client'), build, store, beatMs: 500 });
+  await new Promise<void>((done) => app.server.listen(0, '127.0.0.1', done));
+  port = (app.server.address() as AddressInfo).port;
 });
-afterAll(() => app.close());
+afterAll(() => {
+  app.close();
+  store.close();
+});
 
 // fetch() tidies ".." away before sending, so use a raw request to test traversal.
 const raw = (path: string, method = 'GET') =>
@@ -35,6 +42,9 @@ const raw = (path: string, method = 'GET') =>
 it('reports the real build on /health', async () => {
   const res = await raw('/health');
   expect(JSON.parse(res.body)).toEqual({ status: 'ok', version: '1.2.3', sha: 'abc' });
+});
+it('says it is ready without saying what it holds', async () => {
+  expect(await raw('/ready')).toEqual({ status: 200, body: '{"ready":true}' });
 });
 it('serves the client', async () => {
   expect(await raw('/')).toEqual({ status: 200, body: '<h1>ok</h1>' });

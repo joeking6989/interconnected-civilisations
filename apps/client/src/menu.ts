@@ -8,8 +8,13 @@ const root = document.getElementById('title') as HTMLElement;
 const words = root.querySelector('p') as HTMLElement;
 const list = root.querySelector('nav') as HTMLElement;
 
+let shown = 0;
+
+/** Whether the menu that `showMenu` returned this number for is still the one on screen. */
+export const isShowing = (menu: number) => menu === shown && !root.inert;
+
 /** The title screen: a line of words and a short list of things to do next. */
-export function showMenu(text: string, choices: readonly Choice[]): void {
+export function showMenu(text: string, choices: readonly Choice[]): number {
   words.textContent = text;
   list.replaceChildren(
     ...choices.map(({ title, note, press }) => {
@@ -30,6 +35,7 @@ export function showMenu(text: string, choices: readonly Choice[]): void {
   root.classList.remove('gone');
   root.inert = false;
   document.body.classList.remove('playing');
+  return ++shown;
 }
 
 export function hideMenu(): void {

@@ -120,6 +120,7 @@ function fullNightsCard(lead?: string): Card {
       'You know everything now, and every night uses all of it.',
       'Each night the town needs 2 crates and a watered farm. The skiff carries 2 crates. The ferry brings a spare.',
       'From tonight a rock costs you a crate. Anyone who goes without goes dark until you repair them.',
+      'Light sent into the deep, dark water on either side sinks out of sight.',
     ],
     button: 'Start night 1',
   };

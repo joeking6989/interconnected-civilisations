@@ -20,7 +20,11 @@ export default tseslint.config(
   {
     files: ['scripts/**', 'tests/e2e/**'],
     languageOptions: {
-      globals: { process: 'readonly', console: 'readonly', URL: 'readonly', window: 'readonly' },
+      globals: Object.fromEntries(
+        ['process', 'console', 'URL', 'window', 'fetch', 'localStorage', 'performance', 'setTimeout'].map(
+          (name) => [name, 'readonly'],
+        ),
+      ),
     },
   },
 );

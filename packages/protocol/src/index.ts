@@ -1,0 +1,88 @@
+import type {
+  CoastEvent,
+  CoastView,
+  Outcome,
+  ReefEvent,
+  ReefView,
+  Refusal,
+  ReefRefusal,
+  Side,
+} from '@holobiont/simulation';
+import { z } from 'zod';
+
+export { CLOSED } from './codes';
+
+/** Longest message a keeper can send, in bytes. Real ones are a small fraction of this. */
+export const MAX_MESSAGE_BYTES = 1024;
+
+const place = z.strictObject({ x: z.int().min(-2000).max(2000), y: z.int().min(-2000).max(2000) });
+const code = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
+/** What a hand can be doing. It is sent when it changes, and the server reads it once a beat. */
+const coastHand = z.strictObject({ kind: z.literal('beam'), aim: place, mode: z.enum(['narrow', 'broad']) });
+const reefHand = z.strictObject({ kind: z.literal('current'), from: place, to: place });
+
+/** What a button can do. Each press has its own id, so sending it twice does it once. */
+const coastDeed = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.enum(['water-terraces', 'wash-lens', 'send-scout']) }),
+  z.strictObject({ kind: z.literal('repair'), district: z.enum(['quay', 'lofts', 'terraces']) }),
+]);
+const reefDeed = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('open-reserve'), home: z.enum(['nursery', 'hall']) }),
+  z.strictObject({ kind: z.literal('send-diver') }),
+]);
+
+export const HELLO = z.strictObject({ type: z.literal('hello'), seat: code });
+
+const from = <Hand extends z.ZodType, Deed extends z.ZodType>(hand: Hand, deed: Deed) =>
+  z.discriminatedUnion('type', [
+    z.strictObject({ type: z.literal('hand'), hand: hand.nullable() }),
+    z.strictObject({
+      type: z.literal('deed'),
+      id: z.string().regex(/^[A-Za-z0-9-]{8,64}$/),
+      /** The beat the keeper was looking at when they pressed. */
+      beat: z.int().min(0),
+      deed,
+    }),
+    z.strictObject({ type: z.literal('leave') }),
+  ]);
+/** Everything a keeper may send, which depends on which world is theirs. */
+export const FROM_KEEPER = { coast: from(coastHand, coastDeed), reef: from(reefHand, reefDeed) } as const;
+
+export type CoastHand = z.infer<typeof coastHand>;
+export type ReefHand = z.infer<typeof reefHand>;
+export type CoastDeed = z.infer<typeof coastDeed>;
+export type ReefDeed = z.infer<typeof reefDeed>;
+export type FromKeeper = z.infer<(typeof FROM_KEEPER)[Side]>;
+
+/** The answer to a deed. Stale means it was decided too long ago to still be what the keeper wants. */
+export type DeedOutcome = Outcome<Refusal | ReefRefusal | 'stale'>;
+
+export type ToKeeper =
+  | {
+      readonly type: 'welcome';
+      readonly side: Side;
+      readonly beat: number;
+      /** Whether this world still shares its weather. */
+      readonly sharing: boolean;
+      readonly world: CoastView | ReefView;
+    }
+  | {
+      readonly type: 'beat';
+      /** Counts up by one. A jump means this keeper was away. */
+      readonly beat: number;
+      readonly world: CoastView | ReefView;
+      readonly events: readonly (CoastEvent | ReefEvent)[];
+      readonly outcomes: readonly DeedOutcome[];
+    }
+  | { readonly type: 'outcome'; readonly outcome: DeedOutcome }
+  | { readonly type: 'left' };
+
+export const OPEN_REQUEST = z.strictObject({ side: z.enum(['coast', 'reef']), consent: z.literal(true) });
+export const JOIN_REQUEST = z.strictObject({ invite: code, consent: z.literal(true) });
+/** `invite` is only there for whoever opened the pair. */
+export interface SeatReply {
+  readonly seat: string;
+  readonly side: Side;
+  readonly invite?: string;
+}

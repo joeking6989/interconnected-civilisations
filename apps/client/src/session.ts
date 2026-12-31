@@ -50,8 +50,10 @@ export abstract class Session<
     this.previous = state;
   }
 
-  /** What holding the hand here would do on the next beat, if anything. */
-  protected abstract hand(touch: Touch): Action | null;
+  /** What holding the hand here asks for. */
+  protected abstract hand(touch: Touch): Action;
+  /** Whether the world could do it on the next beat. Used to answer the hand before the beat lands. */
+  abstract get able(): boolean;
   /** Whether the hand did something on the beat that just landed. */
   protected abstract acted(state: State): boolean;
 
@@ -93,7 +95,7 @@ export abstract class Session<
   /** Everything the keeper wants done on the coming beat. */
   take(): Action[] {
     const { grip } = this;
-    return [...this.takeQueued(), ...(grip ? [grip] : [])];
+    return [...this.takeQueued(), ...(grip && this.able ? [grip] : [])];
   }
 
   land(state: State, events: readonly Event[], refused: readonly string[]): void {

@@ -11,8 +11,8 @@ import {
 import { Session, type Touch } from '../session';
 
 export class ReefSession extends Session<ReefView, ReefAction, ReefEvent> {
-  protected hand({ from, to }: Touch): ReefAction | null {
-    return this.canPush ? { kind: 'current', from, to } : null;
+  protected hand({ from, to }: Touch): ReefAction {
+    return { kind: 'current', from, to };
   }
 
   protected acted({ current }: ReefView): boolean {
@@ -24,8 +24,7 @@ export class ReefSession extends Session<ReefView, ReefAction, ReefEvent> {
     return this.touch && shapeCurrent(this.touch.from, this.touch.to);
   }
 
-  /** Whether a current sent on the next beat would be accepted. */
-  get canPush(): boolean {
+  get able(): boolean {
     const { hold } = this.state;
     return hold.recovering === 0 && !this.cold;
   }
