@@ -3,6 +3,7 @@ import { balance, beamLanding, BOATS, shoals, type CoastView } from '@holobiont/
 import * as THREE from 'three';
 import { GuideView, type Guide } from '../scene/guide';
 import { Stage, type Frame } from '../scene/screen';
+import { BankView } from './bank';
 import { Beam } from './beam';
 import { BoatView } from './boat';
 import { Harbour, LENS } from './harbour';
@@ -19,6 +20,7 @@ export class CoastStage extends Stage {
   protected readonly surface = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private readonly water = new Water();
   private readonly harbour = new Harbour();
+  private readonly bank = new BankView();
   private readonly beam = new Beam(LENS);
   private readonly rain = new Rain();
   private readonly guide = new GuideView();
@@ -28,6 +30,7 @@ export class CoastStage extends Stage {
   private rocks = new THREE.Group();
   private tide = '';
   private wet = 0;
+  private brown = 0;
 
   constructor() {
     super();
@@ -54,6 +57,7 @@ export class CoastStage extends Stage {
     this.scene.add(
       this.water.group,
       this.harbour.group,
+      this.bank.group,
       this.beam.group,
       this.rain.lines,
       this.rocks,
@@ -132,9 +136,15 @@ export class CoastStage extends Stage {
     this.marker.material.opacity = shining ? 0.5 : 0.22;
 
     this.guide.update(guide, delta, this.time);
-    const { west, east } = state.raining;
+    // The river storm sits over the west and only drizzles on the town.
+    const { storming, runningBrown } = state.bank;
+    const west = state.raining.west + Number(storming) * 1.5;
+    const east = state.raining.east + Number(storming) * 0.35;
     const raining = west + east > 0;
-    this.rain.update(state.raining, delta, this.time);
+    this.rain.update({ west, east }, delta, this.time);
+    this.bank.update(state, delta, this.time);
+    this.brown += (Number(runningBrown) - this.brown) * (1 - Math.exp(-delta * (runningBrown ? 1.6 : 0.25)));
+    this.water.setRiver(this.brown);
     this.wet += ((raining ? 1 : 0) - this.wet) * (1 - Math.exp(-delta * (raining ? 1.2 : 0.12)));
     setWetness(this.wet);
     this.water.setRain(this.rain.amount);

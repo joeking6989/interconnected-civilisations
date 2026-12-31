@@ -10,6 +10,7 @@ import {
   type CoastEvent,
   type Refusal,
 } from '@holobiont/simulation';
+import * as THREE from 'three';
 import type { Cue } from '../audio';
 import { SoloHost } from '../host';
 import { heading, type Action, type Gauge, type Readout, type Tag } from '../readout';
@@ -30,7 +31,13 @@ const REFUSED: Partial<Record<Refusal, string>> = {
   'lens-clean': 'The lens is already clean.',
   'no-timber': 'No timber. Send the scout to the wreck.',
   'scout-already-out': 'The scout has already been out tonight.',
+  'no-willows': 'There are no willows left to fell.',
+  'pier-gone': 'The pier has already been broken up.',
+  'ferry-sound': 'The ferry is sound.',
+  'bank-held': 'Every plot on the bank is already held.',
 };
+
+const BANK_ANCHOR = new THREE.Vector3(-15.5, 6.4, -7.4);
 
 export class CoastWorld implements World {
   readonly side = 'coast';
@@ -116,7 +123,7 @@ export class CoastWorld implements World {
         press: () => session.queue({ kind: 'water-terraces' }),
       });
     }
-    if (inPlay(state, 'salt')) {
+    if (inPlay(state, 'salt') && (learning || lens.salt > 0)) {
       const { clearSaltWater } = law.lens;
       list.push({
         key: 'wash',
@@ -127,7 +134,7 @@ export class CoastWorld implements World {
         press: () => session.queue({ kind: 'wash-lens' }),
       });
     }
-    if (inPlay(state, 'scout')) {
+    if (inPlay(state, 'scout') && (learning || scout.status !== 'done')) {
       const searching = scout.status === 'searching';
       const ready = scout.status === 'home';
       list.push({
@@ -155,9 +162,51 @@ export class CoastWorld implements World {
         press: () => session.queue({ kind: 'repair', district: dark }),
       });
     }
+    if (inPlay(state, 'bank')) list.push(...this.bankActions());
     if (this.canRest) {
       const press = () => (session.speed = 8);
       list.push({ key: 'rest', title: 'Rest', note: 'Pass the time quickly', ready: true, press });
+    }
+    return list;
+  }
+
+  /** Where the wood comes from, and how the bank is mended afterwards. */
+  private bankActions(): Action[] {
+    const { session } = this;
+    const { ledger, bank, pier, holed } = session.state;
+    const timber = balance(ledger, 'timber', 'yard');
+    const list: Action[] = [];
+    if (holed && timber >= law.timberToMendFerry) {
+      const press = () => session.queue({ kind: 'mend-ferry' });
+      const note = `Uses ${law.timberToMendFerry} timber`;
+      list.push({ key: 'mend', title: 'Mend the ferry', note, ready: true, nudge: true, press });
+    } else if (holed) {
+      const have = `Timber ${timber} of ${law.timberToMendFerry}`;
+      if (bank.plots.includes('rooted')) {
+        const press = () => session.queue({ kind: 'fell-willow' });
+        list.push({
+          key: 'fell',
+          title: 'Fell a willow',
+          note: `${have}. Loosens the bank`,
+          ready: true,
+          press,
+        });
+      }
+      if (pier) {
+        const press = () => session.queue({ kind: 'salvage-pier' });
+        list.push({
+          key: 'pier',
+          title: 'Break up the pier',
+          note: 'Gives 2 timber, once',
+          ready: true,
+          press,
+        });
+      }
+    }
+    if (bank.plots.includes('bare')) {
+      const ready = balance(ledger, 'water', 'cistern') >= law.reedWater;
+      const press = () => session.queue({ kind: 'plant-reeds' });
+      list.push({ key: 'reeds', title: 'Plant reeds', note: `Uses ${law.reedWater} water`, ready, press });
     }
     return list;
   }
@@ -183,6 +232,18 @@ export class CoastWorld implements World {
       const stuck = `Aground: hold light here ${seconds(freed)}/${seconds(law.boat.refloatBeats)}s`;
       list.push({ key: name, text: status === 'grounded' ? stuck : label, at });
     });
+    if (inPlay(state, 'bank')) {
+      if (state.holed) {
+        const at = stage.project(toWorld(state.boats.ferry, 6));
+        list.push({ key: 'leak', text: 'Ferry: leaking', at });
+      }
+      const loose = state.bank.plots.filter((plot) => plot !== 'rooted').length;
+      const { storming } = state.bank;
+      if (loose > 0 || storming) {
+        const held = loose === 0 ? 'Bank is holding' : `Loose bank: ${loose} of ${state.bank.plots.length}`;
+        list.push({ key: 'bank', text: storming ? `Storm. ${held}` : held, at: stage.project(BANK_ANCHOR) });
+      }
+    }
     const wreck = stage.project(toWorld(law.wreck, 6));
     if (state.scout.status === 'searching') {
       const text = `Hold light here ${seconds(state.scout.light)}/${SCOUT_SECONDS}s`;
@@ -217,6 +278,14 @@ export class CoastWorld implements World {
         return 'The scout is back with timber.';
       case 'lens-relit':
         return 'The lamp is ready again.';
+      case 'storm-broke':
+        return event.bare > 0
+          ? 'A storm is washing the loose bank down the river.'
+          : 'A storm is over the river. The willow roots are holding.';
+      case 'reeds-took':
+        return 'Enough rain has fallen for reeds to take root on the bank.';
+      case 'ferry-holed':
+        return "The ferry is leaking. She won't sail until she is mended.";
       case 'grounded':
       case 'lens-overheated':
       case 'tide-turned':
@@ -242,9 +311,9 @@ export class CoastWorld implements World {
   }
 
   sound() {
-    const { raining } = this.session.state;
+    const { raining, bank } = this.session.state;
     return {
-      rain: Math.min(1, raining.west + raining.east),
+      rain: Math.min(1, raining.west + raining.east + Number(bank.storming)),
       hum: Number(this.session.shining),
       under: false,
     };

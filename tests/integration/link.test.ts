@@ -160,7 +160,7 @@ describe('what each keeper can see', () => {
       const reef = decideReef(state.reef).map((action, i) => ({ ...action, id: `${beat}-${i}` }));
       ({ state } = stepLink(state, { coast: null, reef }));
     }
-    const alone = playReef('solo/reef', 2).at(-1)?.state;
+    const alone = playReef('solo/reef', 2, {}, 'solo').at(-1)?.state;
     expect(state.reef).toEqual(alone);
   });
 });

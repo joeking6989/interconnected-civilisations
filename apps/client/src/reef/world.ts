@@ -12,6 +12,7 @@ import {
   reefInPlay,
   RESERVE_AIR,
   stepReef,
+  TRAP_HOLDS,
   type ReefEvent,
   type ReefRefusal,
 } from '@holobiont/simulation';
@@ -26,12 +27,18 @@ import { ReefSession } from './session';
 import { ReefStage } from './stage';
 
 const law = tideFamily.reef;
+const UNIT = tideFamily.grainsPerUnit;
+/** What the town breathes in a tide, and one dive on top. */
+const LIGHT_NEEDED = law.townOxygenUnits + law.diveOxygenUnits;
 const REFUSED: Partial<Record<ReefRefusal, string>> = {
   'reserve-empty': 'The reserve is still filling.',
   'home-full': 'That home is already full.',
   'not-enough-air': 'The workshop needs more air before anyone can dive.',
   'diver-already-out': 'The diver is already at the intake.',
   'intake-clear': 'The intake is already clear.',
+  'spring-cold': 'The spring is too cold for that.',
+  'trap-there': 'The trap is already over that bed.',
+  'trap-empty': 'There is nothing in the trap.',
 };
 const capital = (word: string) => `${word[0]?.toUpperCase()}${word.slice(1)}`;
 
@@ -127,11 +134,29 @@ export class ReefWorld implements World {
         press: () => session.queue({ kind: 'send-diver' }),
       });
     }
+    if (reefInPlay(state, 'trap') && !diving) list.push(...this.trapActions(learning));
     if (!learning && goals(state).every(({ done, optional }) => done || optional)) {
       const press = () => (session.speed = 8);
       list.push({ key: 'rest', title: 'Rest', note: 'Pass the time quickly', ready: true, press });
     }
     return list;
+  }
+
+  private trapActions(learning: boolean): Action[] {
+    const { session } = this;
+    const { ledger, trap } = session.state;
+    const held = balance(ledger, 'soil', 'trap');
+    if (held > 0) {
+      const press = () => session.queue({ kind: 'empty-trap' });
+      const note = held >= TRAP_HOLDS ? 'Full. Feeds the gardens' : `Holding ${held} of ${TRAP_HOLDS}`;
+      return [{ key: 'empty', title: 'Empty the trap', note, ready: !learning, press }];
+    }
+    const bed = trap === 'west' ? 'east' : 'west';
+    const ready = balance(ledger, 'heat', 'spring') >= law.trapHeat;
+    const title = trap === null ? 'Hang the silt trap' : `Move the trap ${bed}`;
+    const press = () => session.queue({ kind: 'set-trap', bed });
+    const note = `Uses ${law.trapHeat} warmth`;
+    return [{ key: 'trap', title, note, ready, nudge: learning && trap === null, press }];
   }
 
   private tags(guide: Guide | null): Tag[] {
@@ -149,9 +174,14 @@ export class ReefWorld implements World {
       });
     }
     for (const bed of BEDS) {
-      if (balance(state.ledger, 'soil', `silt-${bed}`) === 0) continue;
+      const silt = balance(state.ledger, 'soil', `silt-${bed}`);
+      const counting = reefInPlay(state, 'trap');
+      if (silt === 0 && !counting) continue;
       const { x, y, r } = law.beds[bed];
-      list.push({ key: `silt-${bed}`, text: 'Silt', at: stage.project(upright({ x, y: y - r - 10 })) });
+      const { landed, blocked } = state.lit[bed];
+      const light = `Light ${Math.floor((landed - blocked) / UNIT)} of ${LIGHT_NEEDED}`;
+      const text = !counting ? 'Silt' : silt === 0 ? light : `${light}, silt ${Math.ceil(silt / UNIT)}`;
+      list.push({ key: `silt-${bed}`, text, at: stage.project(upright({ x, y: y - r - 10 })) });
     }
     if (state.diver.status === 'working') {
       const { x, y, r } = law.intake;
@@ -185,6 +215,12 @@ export class ReefWorld implements World {
         return 'The intake is clear and the spring is running warm.';
       case 'dive-failed':
         return 'The diver was swept away. Fill the workshop to try again.';
+      case 'silt-arrived':
+        return `Brown water is coming down over the ${event.bed} kelp.`;
+      case 'trap-full':
+        return 'The silt trap is full. The rest is getting past it.';
+      case 'vents-choked':
+        return 'The intake is choked, so the vents have nothing to give. Send the diver.';
       case 'spring-cold':
       case 'air-delivered':
       case 'bubble-freed':

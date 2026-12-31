@@ -1,4 +1,4 @@
-import { tideFamily, type RouteName } from '@holobiont/rules';
+import { tideFamily, type HeldRoute, type RouteName } from '@holobiont/rules';
 
 export interface Hold {
   /** Beats of continuous use so far. */
@@ -15,7 +15,7 @@ export function arrivalBeat(route: RouteName, beat: number): number {
 }
 
 /** Advances the hold-and-recover rhythm shared by the beam and the reef's pump by one beat. */
-export function advanceHold(route: RouteName, hold: Hold, used: boolean): Hold {
+export function advanceHold(route: HeldRoute, hold: Hold, used: boolean): Hold {
   const { maxHoldBeats, recoveryBeats } = tideFamily.routes[route];
   if (used) {
     const held = hold.held + 1;

@@ -12,6 +12,7 @@ import {
   nextLight,
   reefInPlay,
   stepReef,
+  TRAP_HOLDS,
   type ReefAction,
   type ReefState,
   type ReefStep,
@@ -30,6 +31,8 @@ export interface ReefPlan {
   readonly bypass?: boolean;
   /** Clear silt before moving any air. */
   readonly flushFirst?: boolean;
+  /** Hang the trap over the bed the river runs across, and empty it when it fills. */
+  readonly trap?: boolean;
 }
 
 /** A drag that starts just behind something and points where it should go. */
@@ -56,6 +59,12 @@ export function decideReef(state: ReefState, plan: ReefPlan = {}): ReefAction[] 
     reefInPlay(state, 'dive') && (state.lesson !== null ? state.clog > 0 : !!plan.dive && state.clog >= 2);
   if (mayDive && air('workshop') >= DIVE_AIR && state.diver.status !== 'working') {
     actions.push({ kind: 'send-diver' });
+  }
+
+  if (reefInPlay(state, 'trap') && (plan.trap || state.lesson !== null)) {
+    const held = balance(state.ledger, 'soil', 'trap');
+    if (state.trap === null) actions.push({ kind: 'set-trap', bed: tideFamily.bank.mouth });
+    else if (state.lesson === null && held >= TRAP_HOLDS) actions.push({ kind: 'empty-trap' });
   }
 
   const wants: HomeName[] = [...DWELLINGS, ...(mayDive ? (['workshop'] as const) : [])];
@@ -108,8 +117,8 @@ function playUntil(
   return steps;
 }
 
-export const playReef = (seed: string, tides: number, plan: ReefPlan = {}) =>
-  playUntil(createReef(seed), plan, (_state, beat) => beat >= tides * tideFamily.beatsPerTide);
+export const playReef = (seed: string, tides: number, plan: ReefPlan = {}, waters = seed) =>
+  playUntil(createReef(seed, { waters }), plan, (_state, beat) => beat >= tides * tideFamily.beatsPerTide);
 
 export const playReefLessons = (seed: string, plan: ReefPlan = {}, limit = 4000) =>
   playUntil(

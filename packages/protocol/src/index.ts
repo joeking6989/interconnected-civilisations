@@ -24,12 +24,23 @@ const reefHand = z.strictObject({ kind: z.literal('current'), from: place, to: p
 
 /** What a button can do. Each press has its own id, so sending it twice does it once. */
 const coastDeed = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.enum(['water-terraces', 'wash-lens', 'send-scout']) }),
+  z.strictObject({
+    kind: z.enum([
+      'water-terraces',
+      'wash-lens',
+      'send-scout',
+      'fell-willow',
+      'salvage-pier',
+      'mend-ferry',
+      'plant-reeds',
+    ]),
+  }),
   z.strictObject({ kind: z.literal('repair'), district: z.enum(['quay', 'lofts', 'terraces']) }),
 ]);
 const reefDeed = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('open-reserve'), home: z.enum(['nursery', 'hall']) }),
-  z.strictObject({ kind: z.literal('send-diver') }),
+  z.strictObject({ kind: z.enum(['send-diver', 'empty-trap']) }),
+  z.strictObject({ kind: z.literal('set-trap'), bed: z.enum(['west', 'east']) }),
 ]);
 
 export const HELLO = z.strictObject({ type: z.literal('hello'), seat: code });

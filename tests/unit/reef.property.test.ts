@@ -108,7 +108,8 @@ describe('a drag', () => {
         const current = shapeCurrent(from, to);
         const length = Math.hypot(current.to.x - from.x, current.to.y - from.y);
         const { shortest, longest, strongFrom } = tideFamily.reef.current;
-        expect(length).toBeGreaterThan(shortest - 4);
+        // Whole-number distances bend a very short drag by up to a tenth, and each end is cut to a whole unit.
+        expect(length).toBeGreaterThan(shortest * 0.9 - 2);
         expect(length).toBeLessThan(longest + 4);
         expect(current.strength).toBe(length >= strongFrom - 1 ? current.strength : 'gentle');
         expect((current.to.x - from.x) * (to.x - from.x)).toBeGreaterThanOrEqual(0);

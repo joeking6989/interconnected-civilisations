@@ -22,6 +22,7 @@ export class Water {
     silt: { value: new THREE.Vector2(0, 0) },
     channels: { value: 0 },
     rain: { value: 0 },
+    river: { value: 0 },
     fogColour: { value: new THREE.Color(COLOUR.fog) },
   };
 
@@ -54,6 +55,11 @@ export class Water {
     this.uniforms.silt.value.set(silted === 'west' ? 1 : 0, silted === 'east' ? 1 : 0);
   }
 
+  /** How brown the river is running, from 0 to 1. */
+  setRiver(brown: number): void {
+    this.uniforms.river.value = brown;
+  }
+
   setRain(rain: number): void {
     this.uniforms.rain.value = rain;
   }
@@ -69,7 +75,7 @@ const SEA_VERTEX = /* glsl */ `
   }`;
 
 const SEA = /* glsl */ `
-  uniform float time, poolLight, rain, channels;
+  uniform float time, poolLight, rain, channels, river;
   uniform vec3 pool, fogColour, shoals[${MAX_SHOALS}], beds[2];
   uniform vec2 silt;
   varying vec3 place;
@@ -96,6 +102,12 @@ const SEA = /* glsl */ `
       float brown = i == 0 ? silt.x : silt.y;
       colour = mix(colour, mix(vec3(0.004, 0.012, 0.045), vec3(0.04, 0.029, 0.018) * (0.7 + 0.5 * h), brown), deep * 0.9 * channels);
     }
+
+    // Soil from the river bank fans out from the shore to the western deep.
+    float reach_out = clamp((place.z + 8.0) / (beds[0].y + 8.0), 0.0, 1.15);
+    float middle = mix(-17.0, beds[0].x, reach_out) + (noise(p * 0.35 + time * 0.2) - 0.5) * 3.0;
+    float plume = smoothstep(mix(4.0, 7.5, reach_out), 0.6, abs(p.x - middle)) * smoothstep(1.15, 0.8, reach_out) * smoothstep(-6.5, -9.5, place.z);
+    colour = mix(colour, vec3(0.105, 0.062, 0.028) * (0.75 + 0.6 * h), plume * river * 0.9);
 
     // Moon and sky off the wave faces.
     float fresnel = pow(1.0 - max(dot(normal, toEye), 0.0), 4.0);

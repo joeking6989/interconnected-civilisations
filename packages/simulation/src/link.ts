@@ -21,8 +21,8 @@ export interface SettledTransfer extends Transfer {
 }
 
 /**
- * Two worlds and the weather between them. This is the whole exchange: it carries bounded quantities of light and
- * water, and nothing else. Neither world's state holds anything about the other.
+ * Two worlds and the weather between them. This is the whole exchange: it carries bounded quantities of
+ * light, water and soil, and nothing else. Neither world's state holds anything about the other.
  */
 export interface LinkState {
   beat: number;
@@ -43,14 +43,18 @@ export interface LinkStep {
   readonly settled: readonly SettledTransfer[];
 }
 
-const ROUTE_TO: Record<Side, RouteName> = { coast: 'reef-rain', reef: 'surface-light' };
+const LANDS_ON: Record<RouteName, Side> = {
+  'reef-rain': 'coast',
+  'surface-light': 'reef',
+  'river-silt': 'reef',
+};
 
 export function createLink(seed: string): LinkState {
   return {
     beat: 0,
     open: true,
-    coast: createCoast(`${seed}/coast`),
-    reef: createReef(`${seed}/reef`),
+    coast: createCoast(`${seed}/coast`, { waters: seed }),
+    reef: createReef(`${seed}/reef`, { waters: seed }),
     moving: [],
     sent: 0,
   };
@@ -77,19 +81,22 @@ export function stepLink(
   const { beat } = previous;
   const due = previous.moving.filter((transfer) => transfer.due <= beat);
   const settled = due.map((transfer): SettledTransfer => {
-    const receiver: Side = transfer.route === ROUTE_TO.coast ? 'coast' : 'reef';
-    return { ...transfer, end: transfer.due === beat && intents[receiver] ? 'arrived' : 'missed' };
+    return {
+      ...transfer,
+      end: transfer.due === beat && intents[LANDS_ON[transfer.route]] ? 'arrived' : 'missed',
+    };
   });
-  const arriving = (side: Side): Record<BedName, number> => {
+  const arriving = (by: RouteName): Record<BedName, number> => {
     const total = { west: 0, east: 0 };
     for (const { route, place, grains, end } of settled) {
-      if (end === 'arrived' && route === ROUTE_TO[side]) total[place] += grains;
+      if (end === 'arrived' && route === by) total[place] += grains;
     }
     return total;
   };
 
-  const coast = intents.coast && stepCoast(previous.coast, intents.coast, arriving('coast'));
-  const reef = intents.reef && stepReef(previous.reef, intents.reef, arriving('reef'));
+  const coast = intents.coast && stepCoast(previous.coast, intents.coast, arriving('reef-rain'));
+  const reef =
+    intents.reef && stepReef(previous.reef, intents.reef, arriving('surface-light'), arriving('river-silt'));
 
   const outbound = previous.open ? [...(coast?.outbound ?? []), ...(reef?.outbound ?? [])] : [];
   const sent = outbound.map(({ route, place, grains }, i): Transfer => ({

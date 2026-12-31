@@ -1,5 +1,5 @@
 import { tideFamily, type BedName } from '@holobiont/rules';
-import { BEDS, type ReefView } from '@holobiont/simulation';
+import { balance, BEDS, TRAP_HOLDS, type ReefView } from '@holobiont/simulation';
 import * as THREE from 'three';
 import { COLOUR, fuse, glow, matte, mesh, NOISE, roughen, SCALE, upright } from '../scene/kit';
 
@@ -75,6 +75,39 @@ export class Diver {
   }
 }
 
+/** A net on a brass hoop, hung above a bed. It sags as it fills. */
+export class Trap {
+  readonly group = new THREE.Group();
+  private readonly load = mesh(roughen(new THREE.SphereGeometry(1, 10, 6), 0.1, 'trap-load'), mud);
+
+  constructor() {
+    const reach = (law.beds.west.r / SCALE) * 0.8;
+    const net = new THREE.SphereGeometry(reach, 14, 5, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
+    const twine = new THREE.MeshBasicMaterial({
+      color: 0xc9b48a,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.45,
+    });
+    this.group.add(
+      mesh(new THREE.TorusGeometry(reach, 0.2, 6, 26).rotateX(Math.PI / 2), brass),
+      new THREE.Mesh(net.scale(1, 0.55, 1), twine),
+      this.load,
+    );
+    this.load.position.y = -reach * 0.4;
+  }
+
+  update({ trap, ledger }: ReefView, time: number): void {
+    this.group.visible = trap !== null;
+    if (!trap) return;
+    const { x, y, r } = law.beds[trap];
+    this.group.position.copy(upright({ x, y: y + r + 70 })).x += Math.sin(time * 0.6) * 0.3;
+    const full = balance(ledger, 'soil', 'trap') / TRAP_HOLDS;
+    this.load.visible = full > 0;
+    this.load.scale.set(2.6 * Math.sqrt(full), 1.1 * full, 2.2 * Math.sqrt(full));
+  }
+}
+
 /** Two tall vents near the surface. Water pushed into one leaves the reef altogether. */
 class Vent {
   readonly group = new THREE.Group();
@@ -139,11 +172,12 @@ export class Vents {
     this.group.add(...this.vents.map(({ group }) => group));
   }
 
-  update({ current, lesson }: ReefView, delta: number, time: number): void {
+  update({ current, lesson, clog }: ReefView, delta: number, time: number): void {
     for (const vent of this.vents) {
       const { x, y, r } = law.chimneys[vent.name];
       const blowing = current !== null && Math.hypot(current.to.x - x, current.to.y - y) <= r;
-      vent.update(blowing, lesson === null, delta, time);
+      const open = lesson === null && clog < law.spring.clogMax;
+      vent.update(blowing && open, open, delta, time);
     }
   }
 }

@@ -11,7 +11,7 @@ import { Homes } from './homes';
 import { KelpBed } from './kelp';
 import type { ReefSession } from './session';
 import { REEF_FOG, ReefWater } from './water';
-import { buildFloor, Diver, Intake, Vents } from './works';
+import { buildFloor, Diver, Intake, Trap, Vents } from './works';
 
 /** The part of the reef that must always be on screen, in world units. */
 const VIEW = { width: 50, bottom: 5, top: 60 };
@@ -28,6 +28,7 @@ export class ReefStage extends Stage {
   private readonly intake = new Intake();
   private readonly diver = new Diver();
   private readonly vents = new Vents();
+  private readonly trap = new Trap();
   private readonly guide = new DragGuide();
   private corals = new THREE.Group();
   private tide = '';
@@ -45,6 +46,7 @@ export class ReefStage extends Stage {
       this.water.group,
       buildFloor(),
       this.vents.group,
+      this.trap.group,
       this.intake.group,
       this.homes.group,
       ...this.beds.map(({ group }) => group),
@@ -91,6 +93,7 @@ export class ReefStage extends Stage {
     this.intake.update(state, this.time);
     this.diver.update(state, delta, this.time);
     this.vents.update(state, delta, this.time);
+    this.trap.update(state, this.time);
     // The drag to make steps aside while the hand is already moving that bubble.
     const [first] = state.bubbles;
     const following = drawn && first && flowsOver(drawn, first, tideFamily.reef.current.halfWidth);

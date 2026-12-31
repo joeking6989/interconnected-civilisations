@@ -25,6 +25,10 @@ export interface Plan {
   readonly dark?: boolean;
   /** Use one beam setting only. */
   readonly only?: 'narrow' | 'broad';
+  /** Where wood for the ferry comes from. The pier, unless it is already gone. */
+  readonly wood?: 'willows' | 'pier' | 'none';
+  /** Water in reeds wherever the bank is bare. */
+  readonly reeds?: boolean;
 }
 
 /** Plays the coast using only what a keeper can see on screen: boat, rocks, lamp, heat, cistern. */
@@ -40,6 +44,15 @@ export function decide(state: CoastState, plan: Plan = {}): CoastAction[] {
     actions.push({ kind: 'wash-lens' });
   } else if (thirsty && water >= law.terraceWater) {
     actions.push({ kind: 'water-terraces' });
+  }
+  if (inPlay(state, 'bank') && state.holed && plan.wood !== 'none') {
+    if (balance(state.ledger, 'timber', 'yard') >= law.timberToMendFerry)
+      actions.push({ kind: 'mend-ferry' });
+    else if (plan.wood === 'willows' || !state.pier) actions.push({ kind: 'fell-willow' });
+    else actions.push({ kind: 'salvage-pier' });
+  }
+  if (plan.reeds && state.bank.plots.includes('bare') && water >= law.reedWater && !thirsty) {
+    actions.push({ kind: 'plant-reeds' });
   }
   const sleeping = (['quay', 'lofts', 'terraces'] as const).find((name) => state.asleep[name]);
   if (sleeping && balance(state.ledger, 'timber', 'yard') > 0) {

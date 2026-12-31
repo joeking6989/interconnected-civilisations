@@ -80,6 +80,15 @@ const LESSONS: Record<LessonName, Lesson> = {
     ],
     passed: 'The glass is clear.',
   },
+  bank: {
+    title: 'The leaking ferry',
+    lines: [
+      `The ferry won't sail with a hole in her. It takes ${law.timberToMendFerry} timber to mend.`,
+      'Fell two willows on the river bank, on the left, or break up the old pier on the right. The pier only works once, and boats can tie up there while it stands.',
+      'Willow roots hold the bank together. Where they are gone, storms wash the soil out to sea. Reeds will hold it again.',
+    ],
+    passed: 'Both boats are home.',
+  },
 };
 
 const FIRST_ROCK: Card = {
@@ -141,10 +150,14 @@ export function goals(state: CoastView): Goal[] {
       add('Light the wreck', scout.status === 'done');
       add('Repair the lofts', !asleep.lofts);
     }
+    if (inPlay(state, 'bank')) add('Mend the ferry', !state.holed);
   } else {
     const need = (['quay', 'lofts'] as const).filter((name) => !asleep[name]).length;
     const landed = Math.min(need, balance(ledger, 'cargo', 'store'));
     if (need > 0) add(`Land crates: ${landed} of ${need}`, landed >= need);
+    if (state.holed) add('Mend the ferry', false, true);
+    const bare = state.bank.plots.filter((plot) => plot === 'bare').length;
+    if (bare > 0) add(`Plant the bare bank: ${bare} left`, false, true);
     for (const name of dark) add(`Repair the ${DISTRICT[name]}`, false, true);
   }
   if (inPlay(state, 'farm') && !asleep.terraces) {

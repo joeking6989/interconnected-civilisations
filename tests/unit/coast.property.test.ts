@@ -27,7 +27,18 @@ const intent: fc.Arbitrary<Intent> = fc.oneof(
   },
   {
     weight: 1,
-    arbitrary: fc.record({ id, kind: fc.constantFrom('water-terraces', 'wash-lens', 'send-scout') }),
+    arbitrary: fc.record({
+      id,
+      kind: fc.constantFrom(
+        'water-terraces',
+        'wash-lens',
+        'send-scout',
+        'fell-willow',
+        'salvage-pier',
+        'mend-ferry',
+        'plant-reeds',
+      ),
+    }),
   },
   {
     weight: 1,

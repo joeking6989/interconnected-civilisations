@@ -4,10 +4,10 @@ import { z } from 'zod';
 z.config({ jitless: true });
 
 /** Parts of the reef that can be held back until the player has been taught them. */
-export const REEF_MECHANICS = ['hall', 'silt', 'warmth', 'reserve', 'dive'] as const;
+export const REEF_MECHANICS = ['hall', 'silt', 'warmth', 'reserve', 'dive', 'trap'] as const;
 
 /** Parts of the coast that can be held back until the player has been taught them. */
-export const MECHANICS = ['farm', 'heat', 'oil', 'ferry', 'scout', 'salt'] as const;
+export const MECHANICS = ['farm', 'heat', 'oil', 'ferry', 'scout', 'salt', 'bank'] as const;
 
 const count = z.number().int().nonnegative();
 const positive = z.number().int().positive();
@@ -25,6 +25,14 @@ const route = <U extends 'light' | 'water'>(unit: U) =>
     recoveryBeats: positive.max(8),
     expiryBeats: positive.max(60),
   });
+
+/** Something the weather carries because of how the land was left. Nobody holds it open, so it has no rhythm. */
+const carried = z.strictObject({
+  unit: z.literal('soil'),
+  delayBeats: positive.max(60),
+  grainsPerBeat: z.literal(1),
+  expiryBeats: positive.max(60),
+});
 
 const beamMode = z.strictObject({ reach: positive, sight: positive, heatPerBeat: positive });
 
@@ -62,7 +70,11 @@ export const tideFamilySchema = z
       cargo: z.string().min(1),
       timber: z.string().min(1),
     }),
-    routes: z.strictObject({ 'surface-light': route('light'), 'reef-rain': route('water') }),
+    routes: z.strictObject({
+      'surface-light': route('light'),
+      'reef-rain': route('water'),
+      'river-silt': carried,
+    }),
     coast: z.strictObject({
       lighthouse: point,
       harbour: circle,
@@ -98,6 +110,11 @@ export const tideFamilySchema = z
       cistern: z.strictObject({ start: count, capacity: positive, handPumpEveryBeats: positive }),
       terraceWater: positive,
       timberStart: count,
+      pier: circle,
+      timberFromWillow: positive,
+      timberFromPier: positive,
+      timberToMendFerry: positive,
+      reedWater: positive,
     }),
     lessons: z.strictObject({
       ferrySailsAt: count,
@@ -105,7 +122,7 @@ export const tideFamilySchema = z
       nights: z
         .array(
           z.strictObject({
-            name: z.enum(['lamp', 'farm', 'heat', 'ferry', 'scout', 'salt']),
+            name: z.enum(['lamp', 'farm', 'heat', 'ferry', 'scout', 'salt', 'bank']),
             uses: z.array(z.enum(MECHANICS)),
           }),
         )
@@ -158,10 +175,13 @@ export const tideFamilySchema = z
       diveBeats: positive,
       lessonLightEveryBeats: positive,
       lessonSilt: count,
+      /** Which beats of the trap lesson the river runs brown. */
+      lessonRiverBeats: range,
+      trapHeat: positive,
       lessons: z
         .array(
           z.strictObject({
-            name: z.enum(['bubble', 'hall', 'silt', 'warmth', 'dive']),
+            name: z.enum(['bubble', 'hall', 'silt', 'warmth', 'dive', 'trap']),
             uses: z.array(z.enum(REEF_MECHANICS)),
           }),
         )
@@ -174,7 +194,14 @@ export const tideFamilySchema = z
       estuaryUnits: count,
       airUnits: count,
       soilUnitsPerBarePlot: positive,
-      trapUnits: count,
+      trapUnits: positive,
+      soilStartUnits: positive,
+      soilPerTideUnits: count,
+      stormBeats: positive,
+      stormStartsWithin: range,
+      /** The bed the river runs out over. */
+      mouth: z.enum(['west', 'east']),
+      barrelEveryBeats: positive,
     }),
     tides: z.strictObject({ first: tide, 'silted-west': tide, 'silted-east': tide }),
   })
@@ -185,6 +212,14 @@ export const tideFamilySchema = z
     if (bank.capturedUnits + bank.estuaryUnits + bank.airUnits !== bank.stormWaterUnits) {
       fail('storm water does not add up');
     }
+    // The storm falls evenly, and whatever runs off carries at most one grain of soil a beat.
+    for (const part of ['capturedUnits', 'estuaryUnits', 'airUnits'] as const) {
+      if ((bank[part] * rules.grainsPerUnit) % bank.stormBeats !== 0) fail(`${part} do not fall evenly`);
+    }
+    if (bank.estuaryUnits * rules.grainsPerUnit !== bank.stormBeats) fail('runoff must be one grain a beat');
+    if (bank.stormStartsWithin[1] + bank.stormBeats >= rules.beatsPerTide)
+      fail('the storm outlasts the tide');
+    if (coast.timberFromPier < coast.timberToMendFerry) fail('the pier alone could not mend the ferry');
     if (coast.lamp.start > coast.lamp.capacity) fail('the lamp starts over capacity');
     if (coast.cistern.start > coast.cistern.capacity) fail('the cistern starts over capacity');
     if (coast.lens.relightAt >= coast.lens.heatLimit) fail('an overheated lens could never relight');
@@ -231,6 +266,8 @@ export const tideFamilySchema = z
       for (const shoal of shoals) {
         const gap = Math.hypot(shoal.x - coast.harbour.x, shoal.y - coast.harbour.y);
         if (gap < shoal.r + coast.harbour.r) fail(`${name}: a shoal blocks the harbour mouth`);
+        const berth = Math.hypot(shoal.x - coast.pier.x, shoal.y - coast.pier.y);
+        if (berth < shoal.r + coast.pier.r) fail(`${name}: a shoal blocks the pier`);
       }
     }
   });

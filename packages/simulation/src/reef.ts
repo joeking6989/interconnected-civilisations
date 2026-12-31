@@ -22,6 +22,7 @@ const UNIT = tideFamily.grainsPerUnit;
 /** Air a home needs each tide, and air the workshop needs to fill a diver's tank. */
 export const HOME_AIR = (law.townOxygenUnits * UNIT) / 2;
 export const DIVE_AIR = law.diveOxygenUnits * UNIT;
+export const TRAP_HOLDS = tideFamily.bank.trapUnits * UNIT;
 export const RESERVE_AIR = law.reserveOxygenUnits * UNIT;
 
 export const BEDS: readonly BedName[] = ['west', 'east'];
@@ -34,7 +35,10 @@ export type ReefAction =
   /** Opens the sluices along a line. The further the drag, the wider the gate and the stronger the current. */
   | { readonly kind: 'current'; readonly from: Point; readonly to: Point }
   | { readonly kind: 'open-reserve'; readonly home: Dwelling }
-  | { readonly kind: 'send-diver' };
+  | { readonly kind: 'send-diver' }
+  /** Lowers the one silt trap over a bed. It catches what the river brings until it is full. */
+  | { readonly kind: 'set-trap'; readonly bed: BedName }
+  | { readonly kind: 'empty-trap' };
 
 export type ReefIntent = ReefAction & { readonly id: string };
 
@@ -47,6 +51,8 @@ export type ReefRefusal =
   | 'not-enough-air'
   | 'diver-already-out'
   | 'intake-clear'
+  | 'trap-there'
+  | 'trap-empty'
   | 'not-taught-yet';
 
 export interface Bubble extends Point {
@@ -81,6 +87,8 @@ export interface ReefReport {
 export interface ReefState {
   readonly ruleHash: string;
   readonly seed: string;
+  /** Seeds which bed silts up. Two linked worlds share it, so they are looking at the same water. */
+  readonly waters: string;
   beat: number;
   tide: number;
   tideBeat: number;
@@ -97,6 +105,12 @@ export interface ReefState {
   /** How badly the spring's intake is clogged. Each step costs warmth every tide. */
   clog: number;
   asleep: Record<Dwelling, boolean>;
+  /** The river is running brown over the reef. */
+  murky: boolean;
+  /** Where the silt trap hangs. */
+  trap: BedName | null;
+  /** Grains of light each bed has had this tide, and how many of those the silt soaked up. */
+  lit: Record<BedName, { landed: number; blocked: number }>;
   /** Light landing on each bed this beat. */
   shining: Record<BedName, number>;
   sway: number;
@@ -115,7 +129,17 @@ export interface ReefOutbound {
 export type ReefEvent =
   | { readonly kind: 'bubble-freed' | 'bubble-caught' | 'bubble-lost'; readonly bubble: number }
   | { readonly kind: 'air-delivered' | 'home-filled'; readonly home: HomeName }
-  | { readonly kind: 'dive-done' | 'dive-failed' | 'reserve-opened' | 'bed-cleared' | 'spring-cold' }
+  | {
+      readonly kind:
+        | 'dive-done'
+        | 'dive-failed'
+        | 'reserve-opened'
+        | 'bed-cleared'
+        | 'spring-cold'
+        | 'trap-full'
+        | 'vents-choked';
+    }
+  | { readonly kind: 'silt-arrived'; readonly bed: BedName }
   | { readonly kind: 'tide-turned'; readonly report: ReefReport };
 
 export interface ReefStep {
@@ -125,6 +149,10 @@ export interface ReefStep {
   readonly outbound: readonly ReefOutbound[];
 }
 
+const DARK = (): ReefState['lit'] => ({
+  west: { landed: 0, blocked: 0 },
+  east: { landed: 0, blocked: 0 },
+});
 const NO_FLOW_USED: Record<FlowUse, number> = { air: 0, silt: 0, chimney: 0, nothing: 0 };
 
 export function currentReefLesson(state: Pick<ReefState, 'lesson'>) {
@@ -147,6 +175,7 @@ export function shapeCurrent(from: Point, to: Point): Current {
   const strength = length >= law.current.strongFrom ? 'strong' : 'gentle';
   // A press with no drag still opens a gentle gate, straight up towards the light.
   const aim = distance(from, to) === 0 ? { x: from.x, y: from.y + 1 } : to;
+
   const gap = distance(from, aim);
   return {
     from: { x: from.x, y: from.y },
@@ -172,7 +201,19 @@ function lessonDone(state: ReefState): boolean {
   if (state.lesson === null) return false;
   const full = (home: Dwelling) => balance(state.ledger, 'oxygen', home) >= HOME_AIR;
   if (reefInPlay(state, 'dive')) return state.diver.status === 'done';
+  if (reefInPlay(state, 'trap') && balance(state.ledger, 'soil', 'trap') < TRAP_HOLDS) return false;
   return full('nursery') && (!reefInPlay(state, 'hall') || full('hall'));
+}
+
+/** Silt coming down on a bed. A trap over it catches what it can hold. */
+function settleSilt(state: ReefState, bed: BedName, grains: number, events: ReefEvent[] = []): void {
+  if (grains === 0) return;
+  const { ledger } = state;
+  const room = state.trap === bed ? TRAP_HOLDS - balance(ledger, 'soil', 'trap') : 0;
+  const caught = Math.min(grains, room);
+  move(ledger, 'soil', '~river', 'trap', caught);
+  move(ledger, 'soil', '~river', `silt-${bed}`, grains - caught);
+  if (caught > 0 && caught === room) events.push({ kind: 'trap-full' });
 }
 
 /** Silt washed in at the start of a tide. Last tide's silt has settled. */
@@ -183,12 +224,12 @@ function laySilt(state: ReefState): void {
   for (const bed of BEDS) {
     move(ledger, 'soil', `silt-${bed}`, '~settled', balance(ledger, 'soil', `silt-${bed}`));
     const grains = lesson ? (lesson.name === 'silt' ? law.lessonSilt : 0) : units[bed] * UNIT;
-    move(ledger, 'soil', '~river', `silt-${bed}`, grains);
+    settleSilt(state, bed, grains);
   }
 }
 
-function waterFor(state: Pick<ReefState, 'seed' | 'tide' | 'lesson'>): TideName {
-  if (state.lesson === null) return tideName(state.seed, state.tide);
+function waterFor(state: Pick<ReefState, 'waters' | 'tide' | 'lesson'>): TideName {
+  if (state.lesson === null) return tideName(state.waters, state.tide);
   return state.lesson < 2 ? 'first' : state.lesson % 2 === 0 ? 'silted-west' : 'silted-east';
 }
 
@@ -206,6 +247,8 @@ function prepare(state: ReefState): void {
   }
   for (const home of HOMES) move(ledger, 'oxygen', home, '~used', balance(ledger, 'oxygen', home));
   state.asleep = { nursery: false, hall: false };
+  state.trap = null;
+  move(ledger, 'soil', 'trap', '~garden', balance(ledger, 'soil', 'trap'));
   state.restBeats = 0;
   state.clog = 0;
   if (state.lesson !== null && reefInPlay(state, 'dive')) {
@@ -215,15 +258,16 @@ function prepare(state: ReefState): void {
   }
 }
 
-export function createReef(seed: string, { lessons = false } = {}): ReefState {
+export function createReef(seed: string, { lessons = false, waters = seed } = {}): ReefState {
   const lesson = lessons ? 0 : null;
   const state: ReefState = {
     ruleHash: TIDE_FAMILY_HASH,
     seed,
+    waters,
     beat: 0,
     tide: 0,
     tideBeat: 0,
-    tideName: waterFor({ seed, tide: 0, lesson }),
+    tideName: waterFor({ waters, tide: 0, lesson }),
     lesson,
     restBeats: 0,
     nights: 0,
@@ -235,6 +279,9 @@ export function createReef(seed: string, { lessons = false } = {}): ReefState {
     diver: { status: 'home', worked: 0 },
     clog: 0,
     asleep: { nursery: false, hall: false },
+    murky: false,
+    trap: null,
+    lit: DARK(),
     shining: { west: 0, east: 0 },
     sway: 0,
     flowUsed: { ...NO_FLOW_USED },
@@ -276,6 +323,22 @@ function accept(state: ReefState, action: ReefAction): ReefRefusal | null {
       state.diver = { status: 'working', worked: 0 };
       return null;
     }
+    case 'set-trap': {
+      if (!reefInPlay(state, 'trap')) return 'not-taught-yet';
+      if (state.trap === action.bed) return 'trap-there';
+      if (balance(ledger, 'heat', 'spring') < law.trapHeat) return 'spring-cold';
+      move(ledger, 'heat', 'spring', '~water', law.trapHeat);
+      state.trap = action.bed;
+      return null;
+    }
+    case 'empty-trap': {
+      if (!reefInPlay(state, 'trap')) return 'not-taught-yet';
+      const held = balance(ledger, 'soil', 'trap');
+      if (held === 0) return 'trap-empty';
+      // Good soil, so it goes to the gardens. It can be used once, and it is not on the reef any more.
+      move(ledger, 'soil', 'trap', '~garden', held);
+      return null;
+    }
   }
 }
 
@@ -301,13 +364,25 @@ function openReserve(state: ReefState, home: Dwelling, events: ReefEvent[]): voi
 }
 
 /** Light reaches the beds. Silt soaks it up grain for grain, and what gets through becomes air. */
-function grow(state: ReefState, received: Readonly<Record<BedName, number>>): void {
+function grow(
+  state: ReefState,
+  received: Readonly<Record<BedName, number>>,
+  silt: Readonly<Record<BedName, number>>,
+  events: ReefEvent[],
+): void {
   const { ledger } = state;
   for (const bed of BEDS) {
     const natural =
       state.lesson === null
         ? Number(naturalLight(state.seed, state.tide, bed).has(state.tideBeat))
         : Number(state.tideBeat % law.lessonLightEveryBeats === 0);
+    const [from, until] = law.lessonRiverBeats;
+    const taught = currentReefLesson(state)?.name === 'trap' && bed === tideFamily.bank.mouth;
+    const river = silt[bed] + Number(taught && state.tideBeat >= from && state.tideBeat <= until);
+    if (river > 0 && !state.murky) events.push({ kind: 'silt-arrived', bed });
+    if (bed === tideFamily.bank.mouth) state.murky = river > 0;
+    settleSilt(state, bed, river, events);
+
     const light = natural + received[bed];
     state.shining[bed] = light;
     move(ledger, 'light', '~sun', '~kelp', light);
@@ -316,6 +391,8 @@ function grow(state: ReefState, received: Readonly<Record<BedName, number>>): vo
       Math.floor(balance(ledger, 'soil', `silt-${bed}`) / law.lightBlockedPerSoil),
     );
     move(ledger, 'soil', `silt-${bed}`, '~settled', blocked * law.lightBlockedPerSoil);
+    state.lit[bed].landed += light;
+    state.lit[bed].blocked += blocked;
     move(ledger, 'oxygen', '~kelp', `kelp-${bed}`, (light - blocked) * law.oxygenPerLight);
 
     releaseBubble(state, bed);
@@ -355,7 +432,10 @@ function flow(state: ReefState, current: Current, events: ReefEvent[], outbound:
   }
 
   const chimney = BEDS.find((name) => inside(current.to, law.chimneys[name]));
-  if (chimney) {
+  // A choked intake has no warm water to spare, so nothing reaches the vents until a diver has cleared it.
+  if (chimney && state.clog >= law.spring.clogMax) {
+    events.push({ kind: 'vents-choked' });
+  } else if (chimney) {
     const { grainsPerBeat } = tideFamily.routes['reef-rain'];
     move(ledger, 'water', '~sea', `~chimney-${chimney}`, grainsPerBeat);
     outbound.push({ route: 'reef-rain', place: chimney, grains: grainsPerBeat });
@@ -468,6 +548,8 @@ function turnTide(state: ReefState, passedLesson: boolean): ReefReport {
   state.tide += 1;
   state.tideBeat = 0;
   state.flowUsed = { ...NO_FLOW_USED };
+  state.lit = DARK();
+  state.murky = false;
   state.diver = { status: 'home', worked: 0 };
   if (state.lesson !== null) {
     if (passedLesson) state.lesson = state.lesson + 1 < law.lessons.length ? state.lesson + 1 : null;
@@ -485,13 +567,15 @@ function turnTide(state: ReefState, passedLesson: boolean): ReefReport {
 }
 
 /**
- * Advances the reef by one beat. Pure: the state passed in is left as it was. `received` is light that something
- * outside sent. It is added to the natural light here, and nothing in the state says which was which.
+ * Advances the reef by one beat. Pure: the state passed in is left as it was. `received` is light and `silt` is
+ * soil that something outside sent. They are added to the natural light and silt here, and nothing in the state says
+ * which was which.
  */
 export function stepReef(
   previous: ReefState,
   intents: readonly ReefIntent[],
   received: Readonly<Record<BedName, number>> = { west: 0, east: 0 },
+  silt: Readonly<Record<BedName, number>> = { west: 0, east: 0 },
 ): ReefStep {
   const state = structuredClone(previous);
   const events: ReefEvent[] = [];
@@ -508,7 +592,7 @@ export function stepReef(
   if (state.current) flow(state, state.current, events, outbound);
   state.hold = advanceHold('reef-rain', state.hold, state.current !== null);
   state.sway = sway(state.seed, state.tide, state.tideBeat);
-  grow(state, received);
+  grow(state, received, silt, events);
   state.bubbles = state.bubbles.filter((bubble) => drift(state, bubble, events));
   workIntake(state, events);
   if (state.tideBeat % law.reserveTrickleBeats === law.reserveTrickleBeats - 1) {
@@ -534,7 +618,10 @@ export function isReefIntent(intent: ReefIntent): boolean {
     case 'open-reserve':
       return DWELLINGS.includes(intent.home);
     case 'send-diver':
+    case 'empty-trap':
       return true;
+    case 'set-trap':
+      return BEDS.includes(intent.bed);
     default:
       return false;
   }

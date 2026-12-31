@@ -14,9 +14,11 @@ import { fingerprint, stream } from './rng';
 import { distance, inside, towards } from './geometry';
 import { advanceHold, RESTED, type Hold } from './transfer';
 import { forgetOldOutcomes, isId, isPlace, settleIntents, type Outcome } from './turn';
-import { naturalRain, tideName, wind } from './weather';
+import { naturalRain, stormStart, tideName, wind } from './weather';
 
 const law = tideFamily.coast;
+const river = tideFamily.bank;
+const UNIT = tideFamily.grainsPerUnit;
 
 export type DistrictName = 'quay' | 'lofts' | 'terraces';
 export type BeamMode = 'narrow' | 'broad';
@@ -29,6 +31,13 @@ export type CoastAction =
   | { readonly kind: 'water-terraces' }
   | { readonly kind: 'wash-lens' }
   | { readonly kind: 'send-scout' }
+  /** Fells one willow on the river bank for its timber. Its roots stop holding the soil. */
+  | { readonly kind: 'fell-willow' }
+  /** Breaks up the old east pier for timber. There is only one. */
+  | { readonly kind: 'salvage-pier' }
+  | { readonly kind: 'mend-ferry' }
+  /** Waters in reeds on one bare plot. They hold the soil from the next tide on. */
+  | { readonly kind: 'plant-reeds' }
   | { readonly kind: 'repair'; readonly district: DistrictName };
 
 export type Intent = CoastAction & { readonly id: string };
@@ -44,12 +53,18 @@ export type Refusal =
   | 'scout-already-out'
   | 'no-timber'
   | 'nothing-to-repair'
+  | 'no-willows'
+  | 'pier-gone'
+  | 'ferry-sound'
+  | 'bank-held'
   | 'not-taught-yet';
 
 /** West waters the farm directly. East fills the barrel. */
 export type Catchment = BedName;
 
 export const BOATS: readonly BoatName[] = ['skiff', 'ferry'];
+
+export type Plot = 'rooted' | 'bare' | 'growing';
 
 export interface Boat extends Point {
   status: 'waiting' | 'underway' | 'grounded' | 'moored';
@@ -78,6 +93,8 @@ export interface TideReport {
 export interface CoastState {
   readonly ruleHash: string;
   readonly seed: string;
+  /** Seeds which channel silts up. Two linked worlds share it, so they are looking at the same water. */
+  readonly waters: string;
   beat: number;
   tide: number;
   tideBeat: number;
@@ -93,6 +110,13 @@ export interface CoastState {
   lens: { aim: Point; mode: BeamMode; lit: boolean; hold: Hold; tooHot: boolean; salt: number };
   boats: Record<BoatName, Boat>;
   scout: { status: 'home' | 'searching' | 'done'; light: number };
+  /** The river bank west of town. Bare plots lose soil when it storms. */
+  bank: { plots: Plot[]; stormAt: number; storming: boolean; runningBrown: boolean };
+  pier: boolean;
+  /** The ferry is holed and will not sail until she is mended. */
+  holed: boolean;
+  /** The ferry has struck rock this tide. */
+  struck: boolean;
   asleep: Record<DistrictName, boolean>;
   /** Rain falling this beat. The barrel and the farm sit under different clouds. */
   raining: Record<Catchment, number>;
@@ -102,9 +126,9 @@ export interface CoastState {
   outcomes: Record<string, Outcome<Refusal>>;
 }
 
-/** Light that has entered a deep channel. For the exchange only: never shown to the keeper who sent it. */
+/** Light that has entered a deep channel, or soil the river has carried off. For the exchange only: never shown to the keeper who sent it. */
 export interface Outbound {
-  readonly route: 'surface-light';
+  readonly route: 'surface-light' | 'river-silt';
   readonly place: BedName;
   readonly grains: number;
 }
@@ -112,6 +136,8 @@ export interface Outbound {
 export type CoastEvent =
   | { readonly kind: 'sailed' | 'grounded' | 'refloated' | 'moored' | 'crate-lost'; readonly boat: BoatName }
   | { readonly kind: 'scout-found' | 'lens-overheated' | 'lens-relit' }
+  | { readonly kind: 'storm-broke'; readonly bare: number }
+  | { readonly kind: 'reeds-took' | 'ferry-holed' }
   | { readonly kind: 'tide-turned'; readonly report: TideReport };
 
 export interface CoastStep {
@@ -172,13 +198,14 @@ function lessonDone(state: CoastState): boolean {
     (!inPlay(state, 'farm') || balance(ledger, 'water', 'terraces') >= law.terraceWater) &&
     (!inPlay(state, 'ferry') || boats.ferry.status === 'moored') &&
     (!inPlay(state, 'scout') || !asleep.lofts) &&
-    (!inPlay(state, 'salt') || lens.salt === 0)
+    (!inPlay(state, 'salt') || lens.salt === 0) &&
+    (!inPlay(state, 'bank') || !state.holed)
   );
 }
 
 /** Lessons use fixed water, so each one can be tested. Full nights draw theirs from the seed. */
-function waterFor(state: Pick<CoastState, 'seed' | 'tide' | 'lesson'>): TideName {
-  if (state.lesson === null) return tideName(state.seed, state.tide);
+function waterFor(state: Pick<CoastState, 'waters' | 'tide' | 'lesson'>): TideName {
+  if (state.lesson === null) return tideName(state.waters, state.tide);
   if (state.lesson < 2) return 'first';
   return state.lesson % 2 === 0 ? 'silted-west' : 'silted-east';
 }
@@ -194,6 +221,9 @@ function prepareLesson(state: CoastState): void {
   move(ledger, 'cargo', 'store', '~traded', balance(ledger, 'cargo', 'store'));
   state.lens.tooHot = false;
   state.restBeats = 0;
+  state.bank.plots = state.bank.plots.map(() => 'rooted');
+  state.pier = true;
+  state.holed = false;
   state.asleep = { quay: false, lofts: false, terraces: false };
   state.lens.salt = inPlay(state, 'salt')
     ? state.lesson === null
@@ -204,25 +234,31 @@ function prepareLesson(state: CoastState): void {
     // A storm has broken the lofts and taken the spare timber, so the scout is the only way to mend them.
     move(ledger, 'timber', 'yard', '~storm', balance(ledger, 'timber', 'yard'));
     state.asleep.lofts = true;
+  } else if (state.lesson !== null && inPlay(state, 'bank')) {
+    // Nothing in the yard and a hole in the ferry, so the wood has to come from somewhere.
+    move(ledger, 'timber', 'yard', '~storm', balance(ledger, 'timber', 'yard'));
+    state.holed = true;
   } else {
     topUp('timber', '~forest', 'yard', law.timberStart);
   }
 }
 
-export function createCoast(seed: string, { lessons = false } = {}): CoastState {
+export function createCoast(seed: string, { lessons = false, waters = seed } = {}): CoastState {
   const ledger = createLedger();
   move(ledger, 'light', '~sun', 'lamp', law.lamp.start);
   move(ledger, 'water', '~sky', 'cistern', law.cistern.start);
   move(ledger, 'timber', '~forest', 'yard', law.timberStart);
+  move(ledger, 'soil', '~hills', 'bank', river.soilStartUnits * UNIT);
   for (const name of BOATS) move(ledger, 'cargo', '~mainland', name, law.boats[name].crates);
   const lesson = lessons ? 0 : null;
   const state: CoastState = {
     ruleHash: TIDE_FAMILY_HASH,
     seed,
+    waters,
     beat: 0,
     tide: 0,
     tideBeat: 0,
-    tideName: waterFor({ seed, tide: 0, lesson }),
+    tideName: waterFor({ waters, tide: 0, lesson }),
     lesson,
     restBeats: 0,
     nights: 0,
@@ -238,6 +274,15 @@ export function createCoast(seed: string, { lessons = false } = {}): CoastState 
     },
     boats: { skiff: atBuoy(seed, 0, 'skiff'), ferry: atBuoy(seed, 0, 'ferry') },
     scout: { status: 'home', light: 0 },
+    bank: {
+      plots: new Array<Plot>(river.plots).fill('rooted'),
+      stormAt: stormStart(seed, 0),
+      storming: false,
+      runningBrown: false,
+    },
+    pier: true,
+    holed: false,
+    struck: false,
     asleep: { quay: false, lofts: false, terraces: false },
     raining: { west: 0, east: 0 },
     wind: wind(seed, 0, 0),
@@ -256,6 +301,10 @@ function accept(state: CoastState, action: CoastAction, lampUsed: boolean): Refu
     'wash-lens': 'salt',
     'send-scout': 'scout',
     repair: 'scout',
+    'fell-willow': 'bank',
+    'salvage-pier': 'bank',
+    'mend-ferry': 'bank',
+    'plant-reeds': 'bank',
   };
   const mechanic = taughtBy[action.kind];
   if (mechanic && !inPlay(state, mechanic)) return 'not-taught-yet';
@@ -293,6 +342,34 @@ function accept(state: CoastState, action: CoastAction, lampUsed: boolean): Refu
       if (balance(ledger, 'timber', 'yard') < 1) return 'no-timber';
       move(ledger, 'timber', 'yard', '~built', 1);
       state.asleep[action.district] = false;
+      return null;
+    }
+    case 'fell-willow': {
+      const plot = state.bank.plots.lastIndexOf('rooted');
+      if (plot < 0) return 'no-willows';
+      state.bank.plots[plot] = 'bare';
+      move(ledger, 'timber', '~willows', 'yard', law.timberFromWillow);
+      return null;
+    }
+    case 'salvage-pier': {
+      if (!state.pier) return 'pier-gone';
+      state.pier = false;
+      move(ledger, 'timber', '~pier', 'yard', law.timberFromPier);
+      return null;
+    }
+    case 'mend-ferry': {
+      if (!state.holed) return 'ferry-sound';
+      if (balance(ledger, 'timber', 'yard') < law.timberToMendFerry) return 'no-timber';
+      move(ledger, 'timber', 'yard', '~built', law.timberToMendFerry);
+      state.holed = false;
+      return null;
+    }
+    case 'plant-reeds': {
+      const plot = state.bank.plots.indexOf('bare');
+      if (plot < 0) return 'bank-held';
+      if (balance(ledger, 'water', 'cistern') < law.reedWater) return 'not-enough-water';
+      move(ledger, 'water', 'cistern', '~roots', law.reedWater);
+      state.bank.plots[plot] = 'growing';
       return null;
     }
   }
@@ -349,7 +426,7 @@ function cool(state: CoastState, events: CoastEvent[]): void {
 function sail(state: CoastState, name: BoatName, events: CoastEvent[]): void {
   const { lens, ledger } = state;
   const boat = state.boats[name];
-  if (name === 'ferry' && !inPlay(state, 'ferry')) return;
+  if (name === 'ferry' && (!inPlay(state, 'ferry') || (state.holed && boat.status === 'waiting'))) return;
   const sailsAt =
     name === 'ferry' && state.lesson !== null ? tideFamily.lessons.ferrySailsAt : law.boats[name].sailsAt;
   if (boat.status === 'waiting' && state.tideBeat >= sailsAt) {
@@ -386,6 +463,7 @@ function sail(state: CoastState, name: BoatName, events: CoastEvent[]): void {
   if (shoals(state).some((shoal) => inside(next, shoal, law.boat.hull))) {
     Object.assign(boat, { status: 'grounded', course: null, memory: 0 });
     events.push({ kind: 'grounded', boat: name });
+    if (name === 'ferry') state.struck = true;
     // Striking a rock costs time in the lessons, and a crate as well on a full night.
     if (state.lesson === null && balance(ledger, 'cargo', name) > 0) {
       move(ledger, 'cargo', name, '~overboard', 1);
@@ -398,11 +476,48 @@ function sail(state: CoastState, name: BoatName, events: CoastEvent[]): void {
   }
   Object.assign(boat, next);
 
-  if (inside(boat, law.harbour)) {
+  if (inside(boat, law.harbour) || (state.pier && inside(boat, law.pier))) {
     boat.status = 'moored';
     fill(ledger, 'cargo', name, 'store', balance(ledger, 'cargo', name), law.storeCapacity, '~traded');
     events.push({ kind: 'moored', boat: name });
   }
+}
+
+/**
+ * One storm a tide, on the river bank. Its water splits the same way every time: some into the roots, some back to
+ * the air, and one grain a beat down the river. Each bare plot has soil for the river to carry off.
+ */
+function storm(state: CoastState, events: CoastEvent[], outbound: Outbound[]): void {
+  const { ledger, bank } = state;
+  const into = state.tideBeat - bank.stormAt;
+  bank.storming = inPlay(state, 'bank') && into >= 0 && into < river.stormBeats;
+  bank.runningBrown = false;
+  if (!bank.storming) return;
+  const bare = bank.plots.filter((plot) => plot !== 'rooted').length;
+  if (into === 0) events.push({ kind: 'storm-broke', bare });
+  const perBeat = (units: number) => (units * UNIT) / river.stormBeats;
+  move(ledger, 'water', '~sky', '~roots', perBeat(river.capturedUnits));
+  move(ledger, 'water', '~sky', '~estuary', perBeat(river.estuaryUnits));
+  move(ledger, 'water', '~sky', '~air', perBeat(river.airUnits));
+  if (into % river.barrelEveryBeats === 0)
+    fill(ledger, 'water', '~sky', 'cistern', 1, law.cistern.capacity, '~sea');
+
+  const { grainsPerBeat } = tideFamily.routes['river-silt'];
+  const loose = bare * river.soilUnitsPerBarePlot * UNIT;
+  if (into * grainsPerBeat >= loose || balance(ledger, 'soil', 'bank') < grainsPerBeat) return;
+  move(ledger, 'soil', 'bank', '~estuary', grainsPerBeat);
+  bank.runningBrown = true;
+  outbound.push({ route: 'river-silt', place: river.mouth, grains: grainsPerBeat });
+}
+
+/** Once enough rain has soaked into the bank, reeds come up on a bare plot by themselves. */
+function takeRoot(state: CoastState, events: CoastEvent[]): void {
+  const { ledger, bank } = state;
+  const plot = bank.plots.indexOf('bare');
+  if (plot < 0 || balance(ledger, 'water', 'bank') < law.reedWater) return;
+  move(ledger, 'water', 'bank', '~roots', law.reedWater);
+  bank.plots[plot] = 'growing';
+  events.push({ kind: 'reeds-took' });
 }
 
 function collectWater(state: CoastState): void {
@@ -411,7 +526,10 @@ function collectWater(state: CoastState): void {
     state.tideBeat % law.cistern.handPumpEveryBeats === law.cistern.handPumpEveryBeats - 1 ? 1 : 0;
   const { capacity } = law.cistern;
   fill(ledger, 'water', '~sky', 'cistern', state.raining.east, capacity, '~sea');
-  fill(ledger, 'water', '~sky', 'terraces', state.raining.west, law.terraceWater, '~sea');
+  // Rain in the west waters the farm. What the farm cannot hold soaks into the river bank, and then runs to the sea.
+  const farm = Math.min(state.raining.west, law.terraceWater - balance(ledger, 'water', 'terraces'));
+  move(ledger, 'water', '~sky', 'terraces', farm);
+  fill(ledger, 'water', '~sky', 'bank', state.raining.west - farm, law.reedWater, '~sea');
   fill(ledger, 'water', '~sea', 'cistern', pumped, capacity, '~sea');
 }
 
@@ -431,7 +549,7 @@ function settle(state: CoastState): Record<DistrictName, boolean> {
 }
 
 /** Closes one tide and opens the next. A lesson that was not finished comes round again. */
-function turnTide(state: CoastState, passedLesson: boolean): TideReport {
+function turnTide(state: CoastState, passedLesson: boolean, events: CoastEvent[]): TideReport {
   const { ledger, asleep } = state;
   const lesson = currentLesson(state);
   const met = settle(state);
@@ -456,12 +574,25 @@ function turnTide(state: CoastState, passedLesson: boolean): TideReport {
   } else {
     state.nights += 1;
     for (const district of DISTRICTS) if (!met[district]) asleep[district] = true;
+    const { bank } = state;
+    bank.plots = bank.plots.map((plot) => (plot === 'growing' ? 'rooted' : plot));
+    const { soilStartUnits, soilPerTideUnits } = river;
+    fill(ledger, 'soil', '~hills', 'bank', soilPerTideUnits * UNIT, soilStartUnits * UNIT, '~hills');
+    // The ferry springs a leak after the first night, and again after any night she strikes a rock.
+    state.holed ||= state.nights === 1 || state.struck;
+    if (state.holed) events.push({ kind: 'ferry-holed' });
     state.lens.salt = Math.min(law.lens.saltMax, state.lens.salt + law.lens.saltPerTide);
     // Driftwood always washes in for a settlement with nothing left, so no loss is ever permanent.
     if (balance(ledger, 'timber', 'yard') === 0 && DISTRICTS.some((district) => asleep[district])) {
       move(ledger, 'timber', '~driftwood', 'yard', 1);
     }
   }
+  state.struck = false;
+  Object.assign(state.bank, {
+    stormAt: stormStart(state.seed, state.tide),
+    storming: false,
+    runningBrown: false,
+  });
   state.tideName = waterFor(state);
   // A boat still at sea shelters at the outer buoy with whatever crates it has left.
   for (const name of BOATS) {
@@ -502,6 +633,8 @@ export function stepCoast(
   state.raining = { west: received.west, east: natural + received.east };
   state.wind = wind(state.seed, state.tide, state.tideBeat);
   collectWater(state);
+  storm(state, events, outbound);
+  takeRoot(state, events);
   for (const name of BOATS) sail(state, name, events);
 
   state.beat += 1;
@@ -509,7 +642,7 @@ export function stepCoast(
   state.restBeats = lessonDone(state) ? state.restBeats + 1 : 0;
   const passedLesson = state.restBeats > tideFamily.lessons.lingerBeats;
   if (passedLesson || state.tideBeat >= tideFamily.beatsPerTide) {
-    events.push({ kind: 'tide-turned', report: turnTide(state, passedLesson) });
+    events.push({ kind: 'tide-turned', report: turnTide(state, passedLesson, events) });
     forgetOldOutcomes(state, tideFamily.beatsPerTide);
   }
   return { state, outcomes, events, outbound };
@@ -526,6 +659,10 @@ export function isWellFormed(intent: Intent): boolean {
     case 'water-terraces':
     case 'wash-lens':
     case 'send-scout':
+    case 'fell-willow':
+    case 'salvage-pier':
+    case 'mend-ferry':
+    case 'plant-reeds':
       return true;
     default:
       return false;

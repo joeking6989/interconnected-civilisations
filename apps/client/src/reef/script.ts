@@ -10,6 +10,7 @@ import {
   HOME_AIR,
   nextLight,
   reefInPlay,
+  TRAP_HOLDS,
   type ReefEvent,
   type ReefView,
 } from '@holobiont/simulation';
@@ -74,6 +75,15 @@ const LESSONS: Record<ReefLessonName, Lesson> = {
     ],
     passed: 'The intake is clear.',
   },
+  trap: {
+    title: 'Hang the trap',
+    lines: [
+      'When the river above runs brown, its soil settles on the west kelp and shuts out the light.',
+      `Tap Hang the silt trap. It costs ${law.trapHeat} warmth, and catches the first of the soil. Whatever gets past still has to be swept.`,
+      'Then fill both homes.',
+    ],
+    passed: 'The trap held its load.',
+  },
 };
 
 const FIRST_CATCH: Card = {
@@ -107,6 +117,9 @@ export function goals(state: ReefView): Goal[] {
     list.push({ text: 'Clear the intake', done: state.clog === 0 });
     return list;
   }
+  if (lesson === 'trap') {
+    list.push({ text: 'Fill the silt trap', done: balance(state.ledger, 'soil', 'trap') >= TRAP_HOLDS });
+  }
   if (lesson === 'silt') {
     const buried = BEDS.some((bed) => balance(state.ledger, 'soil', `silt-${bed}`) > 0);
     list.push({ text: 'Clear the kelp beds', done: !buried });
@@ -127,7 +140,7 @@ function fullTidesCard(lead?: string): Card {
     title: 'Now keep the reef breathing',
     lines: [
       `Each night the nursery and the hall need ${BUBBLES} bubbles each. A home that goes without falls dark until you fill it again.`,
-      'Mud builds up in the intake a little every night and the spring runs cooler. Send the diver when you can spare the air.',
+      'Mud builds up in the intake a little every night and the spring runs cooler. Once it is fully choked, nothing reaches the vents. Send the diver when you can spare the air.',
       'Water pushed up into the tall vents on either side leaves the reef.',
     ],
     button: 'Start night 1',

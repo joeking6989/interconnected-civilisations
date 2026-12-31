@@ -22,6 +22,12 @@ const BUTTONS = {
   repair: 'Repair the',
   'open-reserve': 'Open the reserve',
   'send-diver': 'Send the diver',
+  'fell-willow': 'Fell a willow',
+  'salvage-pier': 'Break up the pier',
+  'mend-ferry': 'Mend the ferry',
+  'plant-reeds': 'Plant reeds',
+  'set-trap': 'Hang the silt trap',
+  'empty-trap': 'Empty the trap',
 };
 
 const browser = await launch();

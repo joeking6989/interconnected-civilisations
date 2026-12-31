@@ -21,6 +21,11 @@ export function wind(seed: string, tide: number, tideBeat: number): number {
   return stream(seed, `wind/${tide}/${Math.floor(tideBeat / windHoldBeats)}`)(-windMax, windMax);
 }
 
+/** The beat a tide's storm breaks. Depends on the seed and tide number only. */
+export function stormStart(seed: string, tide: number): number {
+  return stream(seed, `storm/${tide}`)(...tideFamily.bank.stormStartsWithin);
+}
+
 /** The first tide is always clear water. Every later one has a silted channel, drawn once from the seed. */
 export function tideName(seed: string, tide: number): TideName {
   if (tide === 0) return 'first';

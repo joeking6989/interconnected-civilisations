@@ -5,7 +5,7 @@ import { COLOUR, NOISE, SCALE } from '../scene/kit';
 
 const SURFACE = 64;
 
-/** The open water behind everything: dark below, day above. */
+/** The open water behind everything: dark below, day above. `murk` is how brown the river has turned it. */
 function backdrop(uniforms: Record<string, THREE.IUniform>): THREE.Mesh {
   const wall = new THREE.Mesh(
     new THREE.PlaneGeometry(260, 190).translate(0, 40, -34),
@@ -19,7 +19,7 @@ function backdrop(uniforms: Record<string, THREE.IUniform>): THREE.Mesh {
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform float time;
+        uniform float time, murk;
         varying vec2 p;
         ${NOISE}
         void main() {
@@ -33,6 +33,10 @@ function backdrop(uniforms: Record<string, THREE.IUniform>): THREE.Mesh {
           // Far ridges, only a little darker than the water in front of them.
           float ridge = 9.0 + 15.0 * noise(vec2(p.x * 0.06, 2.0)) + 4.0 * noise(vec2(p.x * 0.21, 5.0));
           colour *= mix(0.55, 1.0, smoothstep(ridge - 1.2, ridge + 1.2, p.y));
+          // The river comes in from the west and hangs in the water before it settles.
+          float cloud = fbm(vec2(p.x * 0.05 - time * 0.05, p.y * 0.06 + time * 0.07));
+          float spread = smoothstep(26.0, -26.0, p.x + (cloud - 0.5) * 34.0);
+          colour = mix(colour, vec3(0.13, 0.078, 0.036) * (0.5 + up), murk * spread * (0.55 + 0.45 * cloud));
           gl_FragColor = vec4(colour, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -107,14 +111,17 @@ class Shaft {
 export class ReefWater {
   readonly group = new THREE.Group();
   private readonly time = { value: 0 };
+  private readonly murk = { value: 0 };
   private readonly shafts = BEDS.map((bed) => new Shaft(tideFamily.reef.beds[bed], this.time));
 
   constructor() {
-    this.group.add(backdrop({ time: this.time }), ...this.shafts.map(({ mesh }) => mesh));
+    this.group.add(backdrop({ time: this.time, murk: this.murk }), ...this.shafts.map(({ mesh }) => mesh));
   }
 
   update(state: ReefView, delta: number, time: number): void {
     this.time.value = time;
+    const rate = state.murky ? 1.4 : 0.22;
+    this.murk.value += (Number(state.murky) - this.murk.value) * (1 - Math.exp(-delta * rate));
     this.shafts.forEach((shaft, i) => shaft.update(state.shining[BEDS[i] as (typeof BEDS)[number]], delta));
   }
 }

@@ -10,7 +10,7 @@
     "water": "Cistern water, rain and vapour. One accepted pump beat moves one grain.",
     "heat": "Warmth in the lens, which cools into the air, and in the reef's spring, which drives every current.",
     "oxygen": "Air for homes and divers. Kelp makes one grain from one usable grain of light.",
-    "soil": "River bank, loose silt and trapped sediment.",
+    "soil": "River bank, loose silt and trapped sediment. A storm moves at most one grain a beat.",
     "cargo": "Whole crates.",
     "timber": "Whole planks."
   },
@@ -29,6 +29,12 @@
       "grainsPerBeat": 1,
       "maxHoldBeats": 4,
       "recoveryBeats": 2,
+      "expiryBeats": 8
+    },
+    "river-silt": {
+      "unit": "soil",
+      "delayBeats": 8,
+      "grainsPerBeat": 1,
       "expiryBeats": 8
     }
   },
@@ -119,7 +125,16 @@
       "handPumpEveryBeats": 24
     },
     "terraceWater": 8,
-    "timberStart": 1
+    "timberStart": 1,
+    "pier": {
+      "x": 400,
+      "y": 290,
+      "r": 55
+    },
+    "timberFromWillow": 1,
+    "timberFromPier": 2,
+    "timberToMendFerry": 2,
+    "reedWater": 8
   },
   "lessons": {
     "ferrySailsAt": 30,
@@ -148,6 +163,10 @@
       {
         "name": "salt",
         "uses": ["farm", "heat", "oil", "salt"]
+      },
+      {
+        "name": "bank",
+        "uses": ["farm", "heat", "oil", "ferry", "bank"]
       }
     ]
   },
@@ -270,8 +289,14 @@
       {
         "name": "dive",
         "uses": ["hall", "silt", "warmth", "reserve", "dive"]
+      },
+      {
+        "name": "trap",
+        "uses": ["hall", "silt", "warmth", "reserve", "trap"]
       }
-    ]
+    ],
+    "trapHeat": 12,
+    "lessonRiverBeats": [16, 31]
   },
   "bank": {
     "plots": 4,
@@ -280,7 +305,13 @@
     "estuaryUnits": 2,
     "airUnits": 2,
     "soilUnitsPerBarePlot": 1,
-    "trapUnits": 1
+    "trapUnits": 1,
+    "soilStartUnits": 8,
+    "soilPerTideUnits": 1,
+    "stormBeats": 16,
+    "stormStartsWithin": [24, 60],
+    "mouth": "west",
+    "barrelEveryBeats": 4
   },
   "tides": {
     "first": {
