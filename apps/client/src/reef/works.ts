@@ -1,7 +1,7 @@
 import { tideFamily, type BedName } from '@holobiont/rules';
 import { BEDS, type ReefView } from '@holobiont/simulation';
 import * as THREE from 'three';
-import { COLOUR, glow, matte, mesh, NOISE, roughen, SCALE, upright } from '../scene/kit';
+import { COLOUR, fuse, glow, matte, mesh, NOISE, roughen, SCALE, upright } from '../scene/kit';
 
 const law = tideFamily.reef;
 const brass = matte(COLOUR.brass, { roughness: 0.4, metalness: 0.55 });
@@ -28,6 +28,7 @@ export class Intake {
       const height = 2 * Math.sqrt(radius * radius - (i * 0.95) ** 2);
       this.group.add(mesh(new THREE.BoxGeometry(0.2, height, 0.2), brass, [i * 0.95, 0, 0]));
     }
+    fuse(this.group);
     for (let i = 0; i < law.spring.clogMax * 4; i++) {
       const lump = mesh(roughen(new THREE.IcosahedronGeometry(0.8, 0), 0.25, `clog-${i}`), mud, [
         Math.sin(i * 2.4) * radius * 0.62,
@@ -169,5 +170,5 @@ export function buildFloor(): THREE.Group {
     const boulder = roughen(new THREE.IcosahedronGeometry(size, 1), size * 0.22, `boulder-${i}`);
     group.add(mesh(boulder, rock, [x, 6.4, -3 - ((i * 2.3) % 9)]));
   }
-  return group;
+  return fuse(group);
 }

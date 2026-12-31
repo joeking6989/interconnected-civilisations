@@ -1,7 +1,7 @@
 import { tideFamily } from '@holobiont/rules';
 import { corals, type Bubble, type ReefView } from '@holobiont/simulation';
 import * as THREE from 'three';
-import { COLOUR, glow, matte, mesh, roughen, SCALE, upright } from '../scene/kit';
+import { COLOUR, fuse, glow, matte, mesh, roughen, SCALE, upright } from '../scene/kit';
 
 /** Drawn larger than its hull, because a bubble squashes past things that a stone would not. */
 const RADIUS = 1.55;
@@ -114,5 +114,5 @@ export function buildCorals(state: Pick<ReefView, 'tideName'>): THREE.Group {
     }
     group.add(head);
   });
-  return group;
+  return fuse(group);
 }

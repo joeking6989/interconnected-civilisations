@@ -1,7 +1,7 @@
 import { tideFamily, type Circle } from '@holobiont/rules';
 import { stream } from '@holobiont/simulation';
 import * as THREE from 'three';
-import { COLOUR, mesh, roughen, SCALE, solid, toWorld } from '../scene/kit';
+import { COLOUR, fuse, mesh, roughen, SCALE, solid, toWorld } from '../scene/kit';
 
 const rock = solid(COLOUR.slateDark, { roughness: 0.6 });
 const wetLine = solid(0x46564f, { roughness: 0.5 });
@@ -37,7 +37,7 @@ export function buildShoals(shoals: readonly Circle[]): THREE.Group {
     }
     group.add(cluster);
   });
-  return group;
+  return fuse(group);
 }
 
 /** The broken ship the scout can search: ribs, a keel and a leaning mast. */
@@ -59,6 +59,7 @@ export function buildWreck(): THREE.Group {
   const mast = mesh(new THREE.CylinderGeometry(0.1, 0.18, 7, 6), wood, [0.9, 2.6, 0.4]);
   mast.rotation.z = -0.55;
   group.add(mast);
+  fuse(group);
   group.position.copy(toWorld(tideFamily.coast.wreck));
   group.rotation.set(0, 0.7, 0.22);
   return group;

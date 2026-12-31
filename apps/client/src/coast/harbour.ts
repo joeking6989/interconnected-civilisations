@@ -1,7 +1,7 @@
 import { tideFamily } from '@holobiont/rules';
 import { balance, DISTRICTS, type CoastView, type DistrictName } from '@holobiont/simulation';
 import * as THREE from 'three';
-import { COLOUR, glow, mesh, roughen, solid } from '../scene/kit';
+import { COLOUR, fuse, glow, mesh, roughen, solid } from '../scene/kit';
 
 export const LENS = new THREE.Vector3(6.6, 11.1, 0.6);
 /** Where each district's label hangs. */
@@ -54,6 +54,7 @@ export class Harbour {
     this.cisternWater = barrel;
     this.plants = this.buildTerraces();
     this.buildBreakwater();
+    fuse(this.group, this.head, this.cisternWater);
   }
 
   private block(

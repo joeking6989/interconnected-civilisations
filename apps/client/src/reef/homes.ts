@@ -1,7 +1,7 @@
 import { tideFamily, type HomeName } from '@holobiont/rules';
 import { balance, capacityOf, HOMES, isOpen, type ReefView } from '@holobiont/simulation';
 import * as THREE from 'three';
-import { COLOUR, glow, matte, mesh, roughen, SCALE, upright } from '../scene/kit';
+import { COLOUR, fuse, glow, matte, mesh, roughen, SCALE, upright } from '../scene/kit';
 
 const brass = matte(COLOUR.brass, { roughness: 0.4, metalness: 0.55 });
 const rock = matte(0x4a5a92);
@@ -115,6 +115,7 @@ class Dome {
       [0, -radius * 0.8 - height / 2, name === 'workshop' ? -11 : -5.5],
     );
     this.group.add(stack);
+    fuse(this.group);
   }
 
   update(state: ReefView, delta: number, time: number): void {

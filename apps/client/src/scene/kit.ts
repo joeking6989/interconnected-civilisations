@@ -1,6 +1,7 @@
 import { stream } from '@holobiont/simulation';
 import type { Point } from '@holobiont/rules';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /** Rule units per world unit. */
 export const SCALE = 20;
@@ -67,6 +68,43 @@ export function mesh(
   result.castShadow = true;
   result.receiveShadow = true;
   return result;
+}
+
+/**
+ * Joins everything in a group that shares a material into one mesh, so a phone draws it in one go. Only for things that
+ * never move against each other. Anything in `loose` is left alone.
+ */
+export function fuse<Group extends THREE.Object3D>(group: Group, ...loose: readonly THREE.Object3D[]): Group {
+  group.updateMatrixWorld(true);
+  const back = group.matrixWorld.clone().invert();
+  const parts = new Map<THREE.Material, THREE.Mesh[]>();
+  const gather = (node: THREE.Object3D): void => {
+    if (loose.includes(node) || !node.visible) return;
+    const still = node instanceof THREE.Mesh && !(node instanceof THREE.InstancedMesh);
+    if (still && !(node.material instanceof THREE.ShaderMaterial)) {
+      parts.set(node.material, [...(parts.get(node.material) ?? []), node]);
+    }
+    node.children.forEach(gather);
+  };
+  gather(group);
+  for (const [material, meshes] of parts) {
+    if (meshes.length < 2) continue;
+    const pieces = meshes.map((part) => {
+      const piece = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry.clone();
+      for (const name of Object.keys(piece.attributes)) {
+        if (name !== 'position' && name !== 'normal') piece.deleteAttribute(name);
+      }
+      return piece.applyMatrix4(part.matrixWorld).applyMatrix4(back);
+    });
+    const whole = mesh(mergeGeometries(pieces), material);
+    whole.castShadow = whole.receiveShadow = meshes.some(({ castShadow }) => castShadow);
+    for (const part of meshes) {
+      part.geometry.dispose();
+      part.removeFromParent();
+    }
+    group.add(whole);
+  }
+  return group;
 }
 
 /** Pushes vertices about so cut stone never looks machined. Shared corners move together. */

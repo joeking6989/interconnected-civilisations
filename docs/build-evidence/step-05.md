@@ -27,6 +27,9 @@ A second, different game. The coast leads things with light. The reef pushes the
 - Diving every other night costs a scripted keeper homes: 20 of 30 on the fourth night, against 30 of 30 without.
   The dive is a real gamble, not a chore.
 
+- Scenery that never moves is joined into a few pieces. The coast went from 254 draw calls a frame to 60 and the reef
+  from 306 to 53, with no visible change.
+
 ## Not done, and not claimed
 
 - No person has played the reef yet, and no frame rate has been measured on a real phone.
