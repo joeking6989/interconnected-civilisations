@@ -175,7 +175,7 @@ function reportCard(state: CoastView): Card {
       missed.length === 0
         ? 'The town is fed and the crops are watered.'
         : 'Repairs take 1 timber each. The scout can fetch more from the wreck.',
-      'The rocks have shifted with the tide.',
+      `The rocks have shifted with the tide. ${tideFamily.tides[state.tideName].clue}`,
     ],
     button: `Start night ${state.nights + 1}`,
   };

@@ -149,6 +149,7 @@ function fullTidesCard(lead?: string): Card {
 
 function reportCard(state: ReefView): Card {
   const dark = DWELLINGS.filter((home) => state.asleep[home]).map((home) => HOME[home]);
+  const silted = tideFamily.tides[state.tideName].siltedBed;
   return {
     small: `Night ${state.nights} is over.`,
     title: dark.length === 0 ? 'Every home can breathe' : `Dark tonight: ${dark.join(', ')}`,
@@ -156,7 +157,7 @@ function reportCard(state: ReefView): Card {
       dark.length === 0
         ? 'The lights are on in both domes.'
         : 'Everyone is sheltering in the workshop. Fill a dark home and they move back in.',
-      'The tide has moved the coral and the silt.',
+      `The tide has moved the coral. ${silted ? `Silt has come down on the ${silted} kelp.` : 'Both beds are clear.'}`,
     ],
     button: `Start night ${state.nights + 1}`,
   };
