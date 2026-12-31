@@ -1,7 +1,7 @@
 import { tideFamily } from '@holobiont/rules';
-import { balance, DISTRICTS, type CoastState, type DistrictName } from '@holobiont/simulation';
+import { balance, DISTRICTS, type CoastView, type DistrictName } from '@holobiont/simulation';
 import * as THREE from 'three';
-import { COLOUR, glow, mesh, roughen, solid } from './kit';
+import { COLOUR, glow, mesh, roughen, solid } from '../scene/kit';
 
 export const LENS = new THREE.Vector3(6.6, 11.1, 0.6);
 /** Where each district's label hangs. */
@@ -303,7 +303,7 @@ export class Harbour {
     return plants;
   }
 
-  update(state: CoastState, delta: number, time: number, facing: THREE.Vector3, shining: boolean): void {
+  update(state: CoastView, delta: number, time: number, facing: THREE.Vector3, shining: boolean): void {
     const ease = 1 - Math.exp(-delta * 2.2);
     DISTRICTS.forEach((name, i) => {
       const district = this.districts[name];

@@ -1,18 +1,32 @@
-import type { CoastEvent } from '@holobiont/simulation';
+import type { Ambience } from './world';
+
+export type Cue = 'arrival' | 'knock' | 'relief' | 'bell' | 'pop';
+
+/** Pitch, seconds and loudness of each struck sound. */
+const CUES: Record<Cue, readonly [number, number, number]> = {
+  arrival: [660, 1.6, 0.16],
+  knock: [64, 0.5, 0.5],
+  relief: [495, 0.8, 0.1],
+  bell: [330, 2.6, 0.2],
+  pop: [920, 0.18, 0.09],
+};
 
 /**
- * Sea, rain, lamp and bell, all synthesised. Every sound follows something the simulation says is true. Nothing
+ * Sea, rain, lamp, pump and bell, all synthesised. Every sound follows something the simulation says is true. Nothing
  * here marks a remote effect as special: rain sounds like rain, whoever caused it.
  */
 export class Sound {
   private readonly context = new AudioContext();
   private readonly out = this.context.createGain();
+  private readonly tone = this.context.createBiquadFilter();
   private readonly rain: GainNode;
   private readonly lamp: GainNode;
 
   constructor() {
     this.out.gain.value = 0.7;
-    this.out.connect(this.context.destination);
+    this.tone.type = 'lowpass';
+    this.tone.frequency.value = 18000;
+    this.out.connect(this.tone).connect(this.context.destination);
 
     const sea = this.noise('lowpass', 420, 0.16);
     const swell = this.context.createOscillator();
@@ -61,19 +75,16 @@ export class Sound {
     void (playing ? this.context.resume() : this.context.suspend());
   }
 
-  follow(raining: number, shining: boolean): void {
+  follow({ rain, hum, under }: Ambience): void {
     const now = this.context.currentTime;
-    this.rain.gain.setTargetAtTime(raining > 0 ? 0.13 : 0, now, 0.12);
-    this.lamp.gain.setTargetAtTime(shining ? 0.05 : 0, now, 0.05);
+    this.rain.gain.setTargetAtTime(rain * 0.13, now, 0.12);
+    this.lamp.gain.setTargetAtTime(hum * 0.05, now, 0.05);
+    // Under water everything loses its edge.
+    this.tone.frequency.setTargetAtTime(under ? 700 : 18000, now, 0.2);
   }
 
-  tell(events: readonly CoastEvent[]): void {
-    for (const { kind } of events) {
-      if (kind === 'moored') this.strike(660, 1.6, 0.16);
-      else if (kind === 'grounded') this.strike(64, 0.5, 0.5);
-      else if (kind === 'refloated' || kind === 'scout-found') this.strike(495, 0.8, 0.1);
-      else if (kind === 'tide-turned') this.strike(330, 2.6, 0.2);
-    }
+  play(cue: Cue): void {
+    this.strike(...CUES[cue]);
   }
 
   private strike(frequency: number, seconds: number, level: number): void {

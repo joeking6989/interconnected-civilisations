@@ -1,6 +1,6 @@
 import { tideFamily, type Circle } from '@holobiont/rules';
 import * as THREE from 'three';
-import { COLOUR, NOISE, SCALE } from './kit';
+import { COLOUR, NOISE, SCALE } from '../scene/kit';
 
 const MAX_SHOALS = 16;
 const flat = ({ x, y, r }: Circle) => new THREE.Vector3(x / SCALE, -y / SCALE, r / SCALE);
@@ -20,7 +20,6 @@ export class Water {
     shoals: { value: Array.from({ length: MAX_SHOALS }, () => new THREE.Vector3(0, 999, 0)) },
     beds: { value: [flat(west), flat(east)] },
     silt: { value: new THREE.Vector2(0, 0) },
-    /** The deep channels stay unmarked until light sent down them does something. That arrives in step 07. */
     channels: { value: 0 },
     rain: { value: 0 },
     fogColour: { value: new THREE.Color(COLOUR.fog) },
@@ -45,7 +44,8 @@ export class Water {
     this.group.add(sea, fog);
   }
 
-  setTide(shoals: readonly Circle[], silted: 'west' | 'east' | null): void {
+  setTide(shoals: readonly Circle[], silted: 'west' | 'east' | null, channels: boolean): void {
+    this.uniforms.channels.value = Number(channels);
     this.uniforms.shoals.value.forEach((slot, i) => {
       const shoal = shoals[i];
       if (shoal) slot.copy(flat(shoal));

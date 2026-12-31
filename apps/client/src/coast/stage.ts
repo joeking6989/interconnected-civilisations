@@ -1,25 +1,22 @@
 import { tideFamily, type Point } from '@holobiont/rules';
-import { balance, beamLanding, BOATS, shoals, type CoastState } from '@holobiont/simulation';
+import { balance, beamLanding, BOATS, shoals, type CoastView } from '@holobiont/simulation';
 import * as THREE from 'three';
-import type { Guide } from '../coach';
-import type { Session } from '../session';
+import { GuideView, type Guide } from '../scene/guide';
+import { Stage, type Frame } from '../scene/screen';
 import { Beam } from './beam';
 import { BoatView } from './boat';
-import { GuideView } from './guide';
 import { Harbour, LENS } from './harbour';
-import { COLOUR, glow, SCALE, setWetness, toWorld } from './kit';
+import type { CoastSession } from './session';
+import { COLOUR, glow, SCALE, setWetness, toWorld } from '../scene/kit';
 import { Rain } from './rain';
 import { buildLandmark, buildShoals, buildWreck } from './rocks';
 import { lightUniforms, Water } from './water';
 
 const law = tideFamily.coast;
-const SEA = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-export class Stage {
-  private readonly renderer: THREE.WebGLRenderer;
-  private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(45, 1, 1, 260);
+/** Looks down over the lighthouse and out to sea. */
+export class CoastStage extends Stage {
+  protected readonly surface = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private readonly water = new Water();
   private readonly harbour = new Harbour();
   private readonly beam = new Beam(LENS);
@@ -29,21 +26,11 @@ export class Stage {
   private readonly marker: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private readonly scout = glow(COLOUR.amber, 3.4, 0);
   private rocks = new THREE.Group();
-  private tide = -1;
-  private time = 0;
+  private tide = '';
   private wet = 0;
-  private slowFrames = 0;
-  private covered = { top: 0, bottom: 0 };
-  private pixelRatio = Math.min(devicePixelRatio, 2);
 
-  constructor(private readonly canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.25;
-    this.renderer.shadowMap.enabled = true;
-    // The town never moves, so its shadows are drawn once.
-    this.renderer.shadowMap.autoUpdate = false;
-    this.renderer.shadowMap.needsUpdate = true;
+  constructor() {
+    super();
     this.scene.background = new THREE.Color(COLOUR.night);
     this.scene.fog = new THREE.Fog(COLOUR.fog, 95, 190);
 
@@ -74,35 +61,26 @@ export class Stage {
     );
     this.scene.add(buildLandmark(), wreck, this.scout, this.marker);
     for (const boat of this.boats) this.scene.add(boat.group, boat.trail);
-    this.resize();
   }
 
-  /** Tells the stage how much of the screen the header and the controls cover, in CSS pixels. */
-  frame(top: number, bottom: number): void {
-    if (top === this.covered.top && bottom === this.covered.bottom) return;
-    this.covered = { top, bottom };
-    this.resize();
+  protected toRules({ x, z }: THREE.Vector3): Point {
+    return { x, y: -z };
   }
 
   /** Fits the outer buoys, both deep channels and the whole town into the space the controls leave free. */
-  resize(): void {
-    const { clientWidth: width, clientHeight: height } = this.canvas;
+  protected pose({ width, height, top, bottom }: Frame): void {
     const { camera } = this;
-    const aspect = width / Math.max(1, height);
-    const free = Math.max(120, height - this.covered.top - this.covered.bottom);
-    camera.aspect = aspect;
-    camera.clearViewOffset();
-
+    const free = Math.max(120, height - top - bottom);
     const screenY = (place: THREE.Vector3) => (0.5 - place.project(camera).y / 2) * height;
     let townEdge = 0;
     /** Points the camera and returns how tall the sea and town are on screen. */
-    const pose = (tilt: number, widen = 0) => {
+    const look = (tilt: number, widen = 0) => {
       const target = new THREE.Vector3(0, 0, -25);
       const angle = THREE.MathUtils.degToRad(37 + tilt * 15);
       const distance = 78;
       camera.position.set(0, Math.sin(angle) * distance, target.z + Math.cos(angle) * distance);
       camera.lookAt(target);
-      const across = 2 * Math.atan(29.5 / distance / aspect);
+      const across = 2 * Math.atan(29.5 / distance / camera.aspect);
       camera.fov = Math.max(34, THREE.MathUtils.radToDeg(across)) + widen;
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
@@ -111,36 +89,10 @@ export class Stage {
     };
     // A tall screen looks down more steeply, so the sea fills it. A short one looks flatter, then wider.
     let tilt = 1;
-    while (tilt > 0 && pose(tilt) > free) tilt -= 0.05;
-    if (tilt <= 0) for (let widen = 0; widen < 50 && pose(0, widen) > free; widen++);
+    while (tilt > 0 && look(tilt) > free) tilt -= 0.05;
+    if (tilt <= 0) for (let widen = 0; widen < 50 && look(0, widen) > free; widen++);
     // Rest the near edge of the town on the top of the controls.
-    camera.setViewOffset(width, height, 0, townEdge - (height - this.covered.bottom), width, height);
-    this.renderer.setPixelRatio(this.pixelRatio);
-    this.renderer.setSize(width, height, false);
-  }
-
-  /** The point on the water under a screen position, in rule units. */
-  pick(clientX: number, clientY: number): Point | null {
-    const box = this.canvas.getBoundingClientRect();
-    const ray = new THREE.Raycaster();
-    const ndc = new THREE.Vector2(
-      ((clientX - box.left) / box.width) * 2 - 1,
-      1 - ((clientY - box.top) / box.height) * 2,
-    );
-    ray.setFromCamera(ndc, this.camera);
-    const hit = ray.ray.intersectPlane(SEA, new THREE.Vector3());
-    if (!hit) return null;
-    const clamp = (n: number) => Math.round(THREE.MathUtils.clamp(n * SCALE, -2000, 2000));
-    return { x: clamp(hit.x), y: clamp(-hit.z) };
-  }
-
-  /** Where a place in the world appears on screen, in CSS pixels. */
-  project(place: THREE.Vector3): { x: number; y: number } {
-    const at = place.clone().project(this.camera);
-    return {
-      x: (at.x * 0.5 + 0.5) * this.canvas.clientWidth,
-      y: (0.5 - at.y * 0.5) * this.canvas.clientHeight,
-    };
+    camera.setViewOffset(width, height, 0, townEdge - (height - bottom), width, height);
   }
 
   boatPlace(index: number): THREE.Vector3 {
@@ -152,9 +104,8 @@ export class Stage {
     return this.guide.target.clone();
   }
 
-  draw(session: Session, guide: Guide | null, milliseconds: number): void {
-    const delta = Math.min(milliseconds, 100) / 1000;
-    this.time += calm.matches ? delta * 0.35 : delta;
+  draw(session: CoastSession, guide: Guide | null, milliseconds: number): void {
+    const delta = this.tick(milliseconds);
     const { state, previous, mode, aim } = session;
     this.setTide(state);
 
@@ -181,34 +132,26 @@ export class Stage {
     this.marker.material.opacity = shining ? 0.5 : 0.22;
 
     this.guide.update(guide, delta, this.time);
+    const { west, east } = state.raining;
+    const raining = west + east > 0;
     this.rain.update(state.raining, delta, this.time);
-    this.wet +=
-      ((state.raining > 0 ? 1 : 0) - this.wet) * (1 - Math.exp(-delta * (state.raining > 0 ? 1.2 : 0.12)));
+    this.wet += ((raining ? 1 : 0) - this.wet) * (1 - Math.exp(-delta * (raining ? 1.2 : 0.12)));
     setWetness(this.wet);
     this.water.setRain(this.rain.amount);
     this.scout.material.opacity = state.scout.status === 'searching' ? 0.85 : 0;
-
-    // Resizing clears the canvas, so it has to happen before the frame is drawn.
-    this.adapt(milliseconds);
-    this.renderer.render(this.scene, this.camera);
   }
 
-  private setTide(state: CoastState): void {
-    if (state.tide === this.tide) return;
-    this.tide = state.tide;
+  private setTide(state: CoastView): void {
+    const open = state.lesson === null;
+    const tide = `${state.tideName} ${open}`;
+    if (tide === this.tide) return;
+    this.tide = tide;
     this.scene.remove(this.rocks);
     this.rocks.traverse((node) => node instanceof THREE.Mesh && node.geometry.dispose());
     this.rocks = buildShoals(shoals(state));
     this.scene.add(this.rocks);
-    this.water.setTide(shoals(state), tideFamily.tides[state.tideName].siltedBed);
-  }
-
-  /** Gives up sharpness before anything that affects play. Timing and physics are never touched. */
-  private adapt(milliseconds: number): void {
-    this.slowFrames = milliseconds > 26 ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 1);
-    if (this.slowFrames < 40 || this.pixelRatio <= 0.75) return;
-    this.slowFrames = 0;
-    this.pixelRatio = Math.max(0.75, this.pixelRatio * 0.8);
-    this.resize();
+    // The deep channels stay unmarked while the lessons are on. Nothing has been said about them yet.
+    const silted = open ? tideFamily.tides[state.tideName].siltedBed : null;
+    this.water.setTide(shoals(state), silted, open);
   }
 }

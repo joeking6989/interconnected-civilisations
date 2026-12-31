@@ -1,17 +1,26 @@
 import { tideFamily, type LessonName } from '@holobiont/rules';
-import { balance, currentLesson, inPlay, type CoastState, type DistrictName } from '@holobiont/simulation';
+import {
+  balance,
+  currentLesson,
+  DISTRICTS,
+  inPlay,
+  nextLight,
+  safeRoute,
+  shoals,
+  type CoastEvent,
+  type CoastView,
+  type DistrictName,
+} from '@holobiont/simulation';
+import type { Card } from '../coach';
+import type { Goal } from '../readout';
+import type { Guide } from '../scene/guide';
+import type { Script } from '../world';
+import type { CoastSession } from './session';
 
 const law = tideFamily.coast;
 
 export const DISTRICT: Record<DistrictName, string> = { quay: 'quay', lofts: 'lofts', terraces: 'farm' };
 export const SCOUT_SECONDS = (law.scoutLightBeats * tideFamily.beatMs) / 1000;
-
-export interface Card {
-  readonly small?: string;
-  readonly title: string;
-  readonly lines: readonly string[];
-  readonly button: string;
-}
 
 interface Lesson {
   readonly title: string;
@@ -20,7 +29,7 @@ interface Lesson {
   readonly passed: string;
 }
 
-export const LESSONS: Record<LessonName, Lesson> = {
+const LESSONS: Record<LessonName, Lesson> = {
   lamp: {
     title: 'Bring the skiff home',
     lines: [
@@ -73,23 +82,23 @@ export const LESSONS: Record<LessonName, Lesson> = {
   },
 };
 
-export const FIRST_ROCK: Card = {
+const FIRST_ROCK: Card = {
   title: 'Aground',
   lines: ['The boat has hit a rock. Hold your light on it until the crew work it free.'],
   button: 'Got it',
 };
-export const FIRST_OVERHEAT: Card = {
+const FIRST_OVERHEAT: Card = {
   title: 'The lamp is too hot',
   lines: ['Let go. It lights again once the heat bar drops to the white line.'],
   button: 'Got it',
 };
-export const OUT_OF_OIL: Card = {
+const OUT_OF_OIL: Card = {
   title: 'Out of oil',
   lines: ['Nothing left to burn. Keep the light on the boats and off empty water.'],
   button: 'Try again',
 };
 
-export function lessonCard(state: CoastState, lead?: string): Card {
+function lessonCard(state: CoastView, lead?: string): Card {
   const lesson = currentLesson(state);
   if (!lesson || state.lesson === null) throw new Error('there is no lesson tonight');
   const { title, lines } = LESSONS[lesson.name];
@@ -103,7 +112,7 @@ export function lessonCard(state: CoastState, lead?: string): Card {
   };
 }
 
-export function fullNightsCard(lead?: string): Card {
+function fullNightsCard(lead?: string): Card {
   return {
     ...(lead && { small: lead }),
     title: 'Now keep the town lit',
@@ -116,18 +125,12 @@ export function fullNightsCard(lead?: string): Card {
   };
 }
 
-export interface Goal {
-  readonly text: string;
-  readonly done: boolean;
-  readonly optional?: boolean;
-}
-
 /** Tonight's jobs, in the order a new keeper should think about them. */
-export function goals(state: CoastState): Goal[] {
+export function goals(state: CoastView): Goal[] {
   const { boats, asleep, ledger, scout, lens } = state;
   const list: Goal[] = [];
   const add = (text: string, done: boolean, optional = false) => list.push({ text, done, optional });
-  const dark = (['quay', 'lofts', 'terraces'] as const).filter((name) => asleep[name]);
+  const dark = DISTRICTS.filter((name) => asleep[name]);
 
   if (state.lesson !== null) {
     if (inPlay(state, 'salt')) add('Wash the lens', lens.salt === 0);
@@ -148,3 +151,50 @@ export function goals(state: CoastState): Goal[] {
   }
   return list;
 }
+
+function reportCard(state: CoastView): Card {
+  const missed = DISTRICTS.filter((name) => state.asleep[name]).map((name) => DISTRICT[name]);
+  return {
+    small: `Night ${state.nights} is over.`,
+    title: missed.length === 0 ? 'Every window is lit' : `Dark tonight: ${missed.join(', ')}`,
+    lines: [
+      missed.length === 0
+        ? 'The town is fed and the crops are watered.'
+        : 'Repairs take 1 timber each. The scout can fetch more from the wreck.',
+      'The rocks have shifted with the tide.',
+    ],
+    button: `Start night ${state.nights + 1}`,
+  };
+}
+
+function guide(state: CoastView): Guide | null {
+  const { skiff } = state.boats;
+  if (currentLesson(state)?.name !== 'lamp' || skiff.status === 'moored') return null;
+  const rocks = shoals(state);
+  const target = skiff.status === 'grounded' ? { x: skiff.x, y: skiff.y } : nextLight(skiff, rocks, 150);
+  return { route: safeRoute(skiff, rocks), target };
+}
+
+function outOfOil(state: CoastView): boolean {
+  const afloat = Object.values(state.boats).some(
+    ({ status }) => status === 'underway' || status === 'grounded',
+  );
+  return balance(state.ledger, 'light', 'lamp') === 0 && (afloat || state.scout.status === 'searching');
+}
+
+export const coastScript = (session: CoastSession): Script => ({
+  lesson: (lead) => lessonCard(session.state, lead),
+  fullTides: fullNightsCard,
+  report: () => reportCard(session.state),
+  verdict(event: CoastEvent) {
+    if (event.kind !== 'tide-turned' || !event.report.lesson) return null;
+    const { lesson, passed } = event.report;
+    return { passed, lead: passed ? LESSONS[lesson].passed : 'The tide turned too soon. Have another go.' };
+  },
+  mishap(event: CoastEvent) {
+    if (event.kind === 'grounded') return FIRST_ROCK;
+    return event.kind === 'lens-overheated' ? FIRST_OVERHEAT : null;
+  },
+  stuck: () => (outOfOil(session.state) ? OUT_OF_OIL : null),
+  guide: () => guide(session.state),
+});

@@ -1,183 +1,140 @@
-import type { Point } from '@holobiont/rules';
-import {
-  balance,
-  currentLesson,
-  DISTRICTS,
-  nextLight,
-  safeRoute,
-  shoals,
-  type CoastEvent,
-  type TideReport,
-} from '@holobiont/simulation';
-import {
-  DISTRICT,
-  FIRST_OVERHEAT,
-  FIRST_ROCK,
-  fullNightsCard,
-  lessonCard,
-  LESSONS,
-  OUT_OF_OIL,
-  type Card,
-} from './script';
-import type { Session } from './session';
+import type { Guide } from './scene/guide';
+import type { WorldEvent } from './session';
+import type { World } from './world';
 
-const GRADUATED = 'holobiont.graduated';
+export interface Card {
+  readonly small?: string;
+  readonly title: string;
+  readonly lines: readonly string[];
+  readonly button: string;
+}
 
-/** Remembers on this device that the lessons are done. Private windows may refuse, which is fine. */
-export function hasGraduated(): boolean {
+const GRADUATED = { coast: 'holobiont.graduated', reef: 'holobiont.graduated.reef' };
+
+/** Remembers on this device that a world's lessons are done. Private windows may refuse, which is fine. */
+export function hasGraduated(side: World['side']): boolean {
   try {
-    return localStorage.getItem(GRADUATED) === 'yes';
+    return localStorage.getItem(GRADUATED[side]) === 'yes';
   } catch {
     return false;
   }
 }
 
-function rememberGraduation(): void {
+function rememberGraduation(side: World['side']): void {
   try {
-    localStorage.setItem(GRADUATED, 'yes');
+    localStorage.setItem(GRADUATED[side], 'yes');
   } catch {
     // Nothing is lost except the shortcut on the title screen.
   }
 }
 
-export interface Guide {
-  readonly route: readonly Point[];
-  readonly target: Point;
-}
+const root = document.getElementById('card') as HTMLElement;
+const button = root.querySelector('button') as HTMLButtonElement;
+root.inert = true;
 
 /** Teaches one thing at a time. Time stands still whenever there is something to read. */
 export class Coach {
-  /** The path and ring drawn on the water during the first lesson. */
+  /** What the scene should point at during the first lesson. */
   guide: Guide | null = null;
 
-  private readonly card = document.getElementById('card') as HTMLElement;
-  private readonly button = this.card.querySelector('button') as HTMLButtonElement;
-  private readonly seen = new Set<Card>();
+  private readonly seen = new Set<string>();
   private next: () => void = () => {};
   private waitingForTouch = false;
 
-  /** A card is up, so labels on the water should stay out of its way. */
+  /** A card is up, so labels on the world should stay out of its way. */
   get reading(): boolean {
-    return this.card.classList.contains('on');
+    return root.classList.contains('on');
   }
 
-  constructor(private readonly session: Session) {
-    this.button.addEventListener('click', () => {
-      this.card.classList.remove('on');
-      this.card.inert = true;
-      session.paused = false;
+  constructor(private readonly world: World) {
+    button.onclick = () => {
+      this.dismiss();
       this.next();
-    });
-    this.card.inert = true;
+    };
+  }
+
+  /** Puts the card away without doing what its button does. */
+  dismiss(): void {
+    root.classList.remove('on');
+    root.inert = true;
+    this.waitingForTouch = false;
+    this.world.session.paused = false;
   }
 
   begin(lessons: boolean): void {
-    this.session.begin(lessons);
+    const { solo, script } = this.world;
+    solo.begin(lessons);
     if (lessons) this.teach();
-    else this.show(fullNightsCard(), () => {});
+    else this.show(script.fullTides(), () => {});
   }
 
   /** Called every frame, so the first lesson can wait for a finger. */
   update(): void {
-    if (this.waitingForTouch && this.session.aim) {
+    const { session } = this.world;
+    if (this.waitingForTouch && session.touch) {
       this.waitingForTouch = false;
-      this.session.paused = false;
+      session.paused = false;
     }
   }
 
-  tell(events: readonly CoastEvent[]): void {
-    const { state } = this.session;
-    this.plotGuide();
+  tell(events: readonly WorldEvent[]): void {
+    const { session, script, solo } = this.world;
+    this.guide = script.guide();
     for (const event of events) {
-      if (event.kind === 'tide-turned') return this.afterNight(event.report);
-      if (event.kind === 'grounded') this.once(FIRST_ROCK);
-      if (event.kind === 'lens-overheated') this.once(FIRST_OVERHEAT);
+      if (event.kind === 'tide-turned') return this.afterTide(event);
+      const card = script.mishap(event);
+      if (card && !this.seen.has(card.title)) {
+        this.seen.add(card.title);
+        this.show(card, () => {});
+      }
     }
-    const afloat = Object.values(state.boats).some(
-      ({ status }) => status === 'underway' || status === 'grounded',
-    );
-    const empty = balance(state.ledger, 'light', 'lamp') === 0;
-    if (state.lesson !== null && empty && (afloat || state.scout.status === 'searching')) {
-      this.show(OUT_OF_OIL, () => {
-        this.session.retry();
-        this.plotGuide();
+    const stuck = session.state.lesson === null ? null : script.stuck();
+    if (stuck) {
+      this.show(stuck, () => {
+        solo.retry();
+        this.guide = script.guide();
       });
     }
   }
 
-  private afterNight(report: TideReport): void {
-    // Every night opens with a boat far out, which only the far beam can reach.
-    this.session.mode = 'narrow';
-    const { state } = this.session;
-    if (report.lesson) {
-      const lead = report.passed
-        ? LESSONS[report.lesson].passed
-        : 'The tide turned too soon. Have another go.';
-      if (state.lesson !== null) return this.teach(lead);
-      rememberGraduation();
-      return this.show(fullNightsCard(lead), () => {});
-    }
-    const missed = DISTRICTS.filter((name) => state.asleep[name]).map((name) => DISTRICT[name]);
-    this.show(
-      {
-        small: `Night ${state.nights} is over.`,
-        title: missed.length === 0 ? 'Every window is lit' : `Dark tonight: ${missed.join(', ')}`,
-        lines: [
-          missed.length === 0
-            ? 'The town is fed and the crops are watered.'
-            : 'Repairs take 1 timber each. The scout can fetch more from the wreck.',
-          'The rocks have shifted with the tide.',
-        ],
-        button: `Start night ${state.nights + 1}`,
-      },
-      () => {},
-    );
-  }
-
-  private teach(lead?: string): void {
-    this.session.checkpoint();
-    this.plotGuide();
-    this.show(lessonCard(this.session.state, lead), () => {
-      // The first lesson does not start the clock until the player has actually touched the sea.
-      if (this.guide) this.waitingForTouch = this.session.paused = true;
-    });
-  }
-
-  private once(card: Card): void {
-    if (this.seen.has(card)) return;
-    this.seen.add(card);
-    this.show(card, () => {});
-  }
-
-  private show({ small, title, lines, button }: Card, next: () => void): void {
+  show({ small, title, lines, button: label }: Card, next: () => void): void {
     this.next = next;
-    this.session.paused = true;
-    this.session.aim = null;
+    this.world.session.paused = true;
+    this.world.session.drop();
     const text = (tag: string, words: string) => {
       const node = document.createElement(tag);
       node.textContent = words;
       return node;
     };
-    this.card
+    root
       .querySelector('div')
       ?.replaceChildren(
         ...(small ? [text('small', small)] : []),
         text('h2', title),
-        ...lines.map((l) => text('p', l)),
+        ...lines.map((line) => text('p', line)),
       );
-    this.button.textContent = button;
-    this.card.inert = false;
-    this.card.classList.add('on');
-    this.button.focus({ preventScroll: true });
+    button.textContent = label;
+    root.inert = false;
+    root.classList.add('on');
+    button.focus({ preventScroll: true });
   }
 
-  private plotGuide(): void {
-    const { state } = this.session;
-    const { skiff } = state.boats;
-    this.guide = null;
-    if (currentLesson(state)?.name !== 'lamp' || skiff.status === 'moored') return;
-    const rocks = shoals(state);
-    const target = skiff.status === 'grounded' ? { x: skiff.x, y: skiff.y } : nextLight(skiff, rocks, 150);
-    this.guide = { route: safeRoute(skiff, rocks), target };
+  private afterTide(event: WorldEvent): void {
+    const { session, script, side } = this.world;
+    const verdict = script.verdict(event);
+    if (!verdict) return this.show(script.report(event), () => {});
+    if (session.state.lesson !== null) return this.teach(verdict.lead);
+    rememberGraduation(side);
+    this.show(script.fullTides(verdict.lead), () => {});
+  }
+
+  private teach(lead?: string): void {
+    const { session, script, solo } = this.world;
+    solo.checkpoint();
+    this.guide = script.guide();
+    this.show(script.lesson(lead), () => {
+      // The first lesson does not start the clock until the player has actually touched the world.
+      if (this.guide) this.waitingForTouch = session.paused = true;
+    });
   }
 }

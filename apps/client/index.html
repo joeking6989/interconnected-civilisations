@@ -11,7 +11,7 @@
     <title>Holobiont</title>
   </head>
   <body>
-    <canvas id="sea" aria-label="The harbour at night, seen from above the lighthouse"></canvas>
+    <canvas id="sea" aria-label="The world you are keeping"></canvas>
     <div id="labels" aria-hidden="true"></div>
 
     <header id="top">
@@ -20,6 +20,7 @@
         <div id="tide-track"><i id="tide-fill"></i></div>
         <span id="tide-left"></span>
         <button id="sound" type="button" aria-pressed="false">Sound off</button>
+        <button id="leave" type="button">Menu</button>
       </div>
       <ul id="goals"></ul>
       <p id="say" role="status" aria-live="polite"></p>
@@ -37,9 +38,8 @@
 
     <section id="title">
       <h1>Holobiont</h1>
-      <p>You keep the lighthouse. Guide the supply boats through the fog and keep your town alive.</p>
-      <button id="start" type="button">Learn to play</button>
-      <button id="skip" type="button" hidden>Skip the lessons</button>
+      <p></p>
+      <nav></nav>
     </section>
 
     <script type="module" src="/src/main.ts"></script>

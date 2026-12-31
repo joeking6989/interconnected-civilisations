@@ -11,7 +11,9 @@ import {
 } from '@holobiont/rules';
 import { balance, createLedger, fill, move, type Ledger } from './ledger';
 import { fingerprint, stream } from './rng';
-import { advanceHold, arrivalBeat, RESTED, type Hold } from './transfer';
+import { distance, inside, towards } from './geometry';
+import { advanceHold, RESTED, type Hold } from './transfer';
+import { forgetOldOutcomes, isId, isPlace, settleIntents, type Outcome } from './turn';
 import { naturalRain, tideName, wind } from './weather';
 
 const law = tideFamily.coast;
@@ -42,15 +44,10 @@ export type Refusal =
   | 'scout-already-out'
   | 'no-timber'
   | 'nothing-to-repair'
-  | 'not-taught-yet'
-  | 'malformed';
+  | 'not-taught-yet';
 
-export interface Outcome {
-  readonly id: string;
-  readonly beat: number;
-  readonly accepted: boolean;
-  readonly reason?: Refusal;
-}
+/** West waters the farm directly. East fills the barrel. */
+export type Catchment = BedName;
 
 export const BOATS: readonly BoatName[] = ['skiff', 'ferry'];
 
@@ -97,19 +94,19 @@ export interface CoastState {
   boats: Record<BoatName, Boat>;
   scout: { status: 'home' | 'searching' | 'done'; light: number };
   asleep: Record<DistrictName, boolean>;
-  raining: number;
+  /** Rain falling this beat. The barrel and the farm sit under different clouds. */
+  raining: Record<Catchment, number>;
   wind: number;
   lastTide: TideReport | null;
   /** Results already given, so a repeated intent returns its first answer and is never charged twice. */
-  outcomes: Record<string, Outcome>;
+  outcomes: Record<string, Outcome<Refusal>>;
 }
 
 /** Light that has entered a deep channel. For the exchange only: never shown to the keeper who sent it. */
 export interface Outbound {
   readonly route: 'surface-light';
-  readonly bed: BedName;
+  readonly place: BedName;
   readonly grains: number;
-  readonly due: number;
 }
 
 export type CoastEvent =
@@ -119,25 +116,12 @@ export type CoastEvent =
 
 export interface CoastStep {
   readonly state: CoastState;
-  readonly outcomes: readonly Outcome[];
+  readonly outcomes: readonly Outcome<Refusal>[];
   readonly events: readonly CoastEvent[];
   readonly outbound: readonly Outbound[];
 }
 
-const distance = (a: Point, b: Point) => Math.round(Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2));
-const inside = (point: Point, circle: Circle, margin = 0) => distance(point, circle) <= circle.r + margin;
-
-/** The point `length` along the way from one place to another, in whole units. */
-function towards(from: Point, to: Point, length: number): Point {
-  const gap = distance(from, to);
-  if (gap <= length) return { x: to.x, y: to.y };
-  return {
-    x: from.x + Math.trunc(((to.x - from.x) * length) / gap),
-    y: from.y + Math.trunc(((to.y - from.y) * length) / gap),
-  };
-}
-
-export function shoals(state: CoastState): readonly Circle[] {
+export function shoals(state: Pick<CoastState, 'tideName'>): readonly Circle[] {
   return tideFamily.tides[state.tideName].shoals;
 }
 
@@ -255,7 +239,7 @@ export function createCoast(seed: string, { lessons = false } = {}): CoastState 
     boats: { skiff: atBuoy(seed, 0, 'skiff'), ferry: atBuoy(seed, 0, 'ferry') },
     scout: { status: 'home', light: 0 },
     asleep: { quay: false, lofts: false, terraces: false },
-    raining: 0,
+    raining: { west: 0, east: 0 },
     wind: wind(seed, 0, 0),
     lastTide: null,
     outcomes: {},
@@ -332,7 +316,7 @@ function shine(state: CoastState, events: CoastEvent[], outbound: Outbound[]): v
   const source = inPlay(state, 'oil') ? 'lamp' : '~sun';
   move(ledger, 'light', source, bed ? `~deep-${bed}` : '~scattered', grains);
   if (bed) {
-    outbound.push({ route: 'surface-light', bed, grains, due: arrivalBeat('surface-light', state.beat) });
+    outbound.push({ route: 'surface-light', place: bed, grains });
   }
 
   if (searching) {
@@ -426,7 +410,8 @@ function collectWater(state: CoastState): void {
   const pumped =
     state.tideBeat % law.cistern.handPumpEveryBeats === law.cistern.handPumpEveryBeats - 1 ? 1 : 0;
   const { capacity } = law.cistern;
-  fill(ledger, 'water', '~sky', 'cistern', state.raining, capacity, '~sea');
+  fill(ledger, 'water', '~sky', 'cistern', state.raining.east, capacity, '~sea');
+  fill(ledger, 'water', '~sky', 'terraces', state.raining.west, law.terraceWater, '~sea');
   fill(ledger, 'water', '~sea', 'cistern', pumped, capacity, '~sea');
 }
 
@@ -488,38 +473,33 @@ function turnTide(state: CoastState, passedLesson: boolean): TideReport {
   return report;
 }
 
-/** Advances the coast by one beat. Pure: the state passed in is left as it was. */
-export function stepCoast(previous: CoastState, intents: readonly Intent[]): CoastStep {
+/**
+ * Advances the coast by one beat. Pure: the state passed in is left as it was. `received` is rain that something
+ * outside sent. It is added to the natural rain here, and nothing in the state says which was which.
+ */
+export function stepCoast(
+  previous: CoastState,
+  intents: readonly Intent[],
+  received: Readonly<Record<Catchment, number>> = { west: 0, east: 0 },
+): CoastStep {
   const state = structuredClone(previous);
-  const outcomes: Outcome[] = [];
   const events: CoastEvent[] = [];
   const outbound: Outbound[] = [];
   let lit = false;
 
-  for (const intent of intents) {
-    const earlier = Object.hasOwn(state.outcomes, intent.id) ? state.outcomes[intent.id] : undefined;
-    if (earlier) {
-      outcomes.push(earlier);
-      continue;
-    }
-    const reason = isWellFormed(intent) ? accept(state, intent, lit) : 'malformed';
-    const outcome: Outcome = {
-      id: intent.id,
-      beat: state.beat,
-      accepted: !reason,
-      ...(reason && { reason }),
-    };
+  const outcomes = settleIntents(state, intents, isWellFormed, (intent) => {
+    const reason = accept(state, intent, lit);
     if (intent.kind === 'beam' && !reason) lit = true;
-    state.outcomes[intent.id] = outcome;
-    outcomes.push(outcome);
-  }
+    return reason;
+  });
 
   state.lens.lit = lit;
   if (lit) shine(state, events, outbound);
   else cool(state, events);
   state.lens.hold = advanceHold('surface-light', state.lens.hold, lit);
 
-  state.raining = naturalRain(state.seed, state.tide)[state.tideBeat] ?? 0;
+  const natural = naturalRain(state.seed, state.tide)[state.tideBeat] ?? 0;
+  state.raining = { west: received.west, east: natural + received.east };
   state.wind = wind(state.seed, state.tide, state.tideBeat);
   collectWater(state);
   for (const name of BOATS) sail(state, name, events);
@@ -530,24 +510,17 @@ export function stepCoast(previous: CoastState, intents: readonly Intent[]): Coa
   const passedLesson = state.restBeats > tideFamily.lessons.lingerBeats;
   if (passedLesson || state.tideBeat >= tideFamily.beatsPerTide) {
     events.push({ kind: 'tide-turned', report: turnTide(state, passedLesson) });
-    // Anything older than the tide that just ended can no longer be retried.
-    const oldest = state.beat - tideFamily.beatsPerTide;
-    state.outcomes = Object.fromEntries(
-      Object.entries(state.outcomes).filter(([, outcome]) => outcome.beat >= oldest),
-    );
+    forgetOldOutcomes(state, tideFamily.beatsPerTide);
   }
   return { state, outcomes, events, outbound };
 }
 
-/** Intents will arrive over a network, so their shape is checked here and not taken on trust. */
+/** Intents arrive over a network, so their shape is checked here and not taken on trust. */
 export function isWellFormed(intent: Intent): boolean {
-  if (typeof intent.id !== 'string' || intent.id.length === 0 || intent.id.length > 64) return false;
+  if (!isId(intent.id)) return false;
   switch (intent.kind) {
-    case 'beam': {
-      const { aim, mode } = intent;
-      const isCoordinate = (n: unknown) => Number.isInteger(n) && Math.abs(n as number) <= 2000;
-      return (mode === 'narrow' || mode === 'broad') && isCoordinate(aim?.x) && isCoordinate(aim?.y);
-    }
+    case 'beam':
+      return (intent.mode === 'narrow' || intent.mode === 'broad') && isPlace(intent.aim);
     case 'repair':
       return DISTRICTS.includes(intent.district);
     case 'water-terraces':

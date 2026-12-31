@@ -17,7 +17,7 @@ describe('the beat law', () => {
         state,
         send ? [{ id: `b${beat}`, kind: 'beam', mode: 'narrow', aim: tideFamily.coast.beds.west }] : [],
       );
-      due.push(...step.outbound.map((sent) => sent.due));
+      due.push(...step.outbound.map(({ route }) => arrivalBeat(route, beat)));
       state = step.state;
     }
     expect(due).toEqual([4, 5, 8]);

@@ -5,7 +5,11 @@ import * as THREE from 'three';
 /** Rule units per world unit. */
 export const SCALE = 20;
 
+/** The coast lies flat: its second axis runs out to sea. */
 export const toWorld = ({ x, y }: Point, height = 0) => new THREE.Vector3(x / SCALE, height, -y / SCALE);
+
+/** The reef stands up: its second axis is height above the sea floor. */
+export const upright = ({ x, y }: Point, depth = 0) => new THREE.Vector3(x / SCALE, y / SCALE, depth);
 
 export const COLOUR = {
   night: 0x0d1a22,
@@ -22,18 +26,26 @@ export const COLOUR = {
   leafDry: 0x8a6d3a,
   amber: 0xffb04a,
   lamp: 0xffe2a6,
+  deep: 0x0b1433,
+  indigo: 0x1a2a5c,
+  shoal: 0x2f7f93,
+  kelp: 0x7fae4a,
+  silt: 0x6d5236,
+  coral: 0xe0705c,
+  coralPale: 0xf0a878,
+  air: 0xb9f3ea,
+  ember: 0xff9a5a,
 } as const;
+
+export function matte(colour: number, options: THREE.MeshStandardMaterialParameters = {}) {
+  return new THREE.MeshStandardMaterial({ color: colour, roughness: 0.85, flatShading: true, ...options });
+}
 
 /** Stone and wood that darken in the rain. */
 const weathered: { material: THREE.MeshStandardMaterial; dry: THREE.Color }[] = [];
 
 export function solid(colour: number, options: THREE.MeshStandardMaterialParameters = {}) {
-  const material = new THREE.MeshStandardMaterial({
-    color: colour,
-    roughness: 0.85,
-    flatShading: true,
-    ...options,
-  });
+  const material = matte(colour, options);
   weathered.push({ material, dry: material.color.clone() });
   return material;
 }
@@ -70,25 +82,28 @@ export function roughen(geometry: THREE.BufferGeometry, amount: number, seed: st
   return geometry;
 }
 
-let glowTexture: THREE.CanvasTexture | undefined;
+let dot: THREE.CanvasTexture | undefined;
+
+/** A round spot that fades to nothing at its edge. */
+export function softDot(): THREE.CanvasTexture {
+  if (dot) return dot;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const context = canvas.getContext('2d') as CanvasRenderingContext2D;
+  const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gradient.addColorStop(0, 'rgba(255,255,255,1)');
+  gradient.addColorStop(0.25, 'rgba(255,255,255,0.42)');
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 64, 64);
+  return (dot = new THREE.CanvasTexture(canvas));
+}
 
 /** A soft halo. Cheaper than bloom, and it cannot wash out the boats. */
 export function glow(colour: number, size: number, opacity = 0.8): THREE.Sprite {
-  if (!glowTexture) {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 64;
-    const context = canvas.getContext('2d') as CanvasRenderingContext2D;
-    const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
-    gradient.addColorStop(0, 'rgba(255,255,255,1)');
-    gradient.addColorStop(0.25, 'rgba(255,255,255,0.42)');
-    gradient.addColorStop(1, 'rgba(255,255,255,0)');
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, 64, 64);
-    glowTexture = new THREE.CanvasTexture(canvas);
-  }
   const sprite = new THREE.Sprite(
     new THREE.SpriteMaterial({
-      map: glowTexture,
+      map: softDot(),
       color: colour,
       opacity,
       transparent: true,

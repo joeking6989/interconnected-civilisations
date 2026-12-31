@@ -1,7 +1,7 @@
 import type { BoatName } from '@holobiont/rules';
-import { balance, type CoastState } from '@holobiont/simulation';
+import { balance, type CoastView } from '@holobiont/simulation';
 import * as THREE from 'three';
-import { COLOUR, glow, mesh, solid, toWorld } from './kit';
+import { COLOUR, glow, mesh, solid, toWorld } from '../scene/kit';
 
 const WAKE = 22;
 const PAINT: Record<BoatName, number> = { skiff: 0x2f6f73, ferry: COLOUR.enamelRed };
@@ -102,7 +102,7 @@ export class BoatView {
     return this.wake;
   }
 
-  update(before: CoastState, now: CoastState, phase: number, time: number, delta: number, lit: number): void {
+  update(before: CoastView, now: CoastView, phase: number, time: number, delta: number, lit: number): void {
     const from = before.boats[this.name];
     const boat = now.boats[this.name];
     const jumped = before.tide !== now.tide;

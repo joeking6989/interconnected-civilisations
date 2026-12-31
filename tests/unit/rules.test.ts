@@ -35,6 +35,10 @@ describe('tide family v1', () => {
     ['storm water from nowhere', 'bank.stormWaterUnits', 9],
     ['a lens that never relights', 'coast.lens.relightAt', 60],
     ['no way to survive alone', 'coast.cistern.handPumpEveryBeats', 200],
+    ['a spring that could never refill', 'reef.spring.clogLoss', 90],
+    ['a bed with no light to give', 'reef.lightFallsWithinBeats', 20],
+    ['coral over a home', 'tides.first.corals', [{ x: -330, y: 700, r: 60 }]],
+    ['a reef mechanic nobody teaches', 'reef.lessons', [{ name: 'bubble', uses: [] }]],
     ['a blocked harbour', 'tides.first.shoals', [{ x: 0, y: 200, r: 90 }]],
   ])('refuses %s', (_name, path, value) => {
     expect(tideFamilySchema.safeParse(withValue(path, value)).success).toBe(false);

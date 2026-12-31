@@ -1,6 +1,10 @@
 export * from './coast';
+export * from './link';
+export * from './reef';
+export * from './view';
 export { audit, balance, createLedger, fill, move, type Ledger } from './ledger';
+export { clearWater, nextLight, safeRoute } from './pilotage';
 export { canonical, fingerprint, stream } from './rng';
 export { advanceHold, arrivalBeat, RESTED, type Hold } from './transfer';
-export { naturalRain, tideName, wind } from './weather';
-export { clearWater, nextLight, safeRoute } from './pilotage';
+export type { Outcome } from './turn';
+export { naturalLight, naturalRain, tideName, wind } from './weather';

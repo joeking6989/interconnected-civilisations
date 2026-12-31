@@ -1,11 +1,13 @@
+import type { Catchment } from '@holobiont/simulation';
 import * as THREE from 'three';
 
 const DROPS = 900;
 
-/** Rain over the coast. Its density follows the rain the simulation says is falling, and nothing else. */
+/** Rain over each side of the coast. Its density follows the rain the simulation says is falling, and nothing else. */
 export class Rain {
   readonly lines: THREE.LineSegments<THREE.BufferGeometry, THREE.ShaderMaterial>;
   amount = 0;
+  private readonly sides = new THREE.Vector2();
 
   constructor() {
     const start: number[] = [];
@@ -23,18 +25,21 @@ export class Rain {
     this.lines = new THREE.LineSegments(
       geometry,
       new THREE.ShaderMaterial({
-        uniforms: { time: { value: 0 }, amount: { value: 0 } },
+        uniforms: { time: { value: 0 }, sides: { value: this.sides } },
         vertexShader: /* glsl */ `
           attribute float end;
           uniform float time;
+          uniform vec2 sides;
+          varying float amount;
           void main() {
+            amount = mix(sides.x, sides.y, smoothstep(-7.0, 7.0, position.x));
             float fall = fract(position.y - time * 1.15);
             vec3 drop = vec3(position.x + fall * 2.5, fall * 32.0 + end * 1.5, position.z);
             drop.x += end * 0.12;
             gl_Position = projectionMatrix * modelViewMatrix * vec4(drop, 1.0);
           }`,
         fragmentShader: /* glsl */ `
-          uniform float amount;
+          varying float amount;
           void main() { gl_FragColor = vec4(0.68, 0.82, 0.86, amount * 0.42); }`,
         transparent: true,
         depthWrite: false,
@@ -44,11 +49,12 @@ export class Rain {
     this.lines.renderOrder = 5;
   }
 
-  update(raining: number, delta: number, time: number): void {
-    this.amount += (Math.min(1, raining) - this.amount) * (1 - Math.exp(-delta * 5));
-    const { uniforms } = this.lines.material;
-    (uniforms.time as THREE.IUniform<number>).value = time;
-    (uniforms.amount as THREE.IUniform<number>).value = this.amount;
+  update(raining: Readonly<Record<Catchment, number>>, delta: number, time: number): void {
+    const ease = 1 - Math.exp(-delta * 5);
+    this.sides.x += (Math.min(1, raining.west) - this.sides.x) * ease;
+    this.sides.y += (Math.min(1, raining.east) - this.sides.y) * ease;
+    this.amount = Math.max(this.sides.x, this.sides.y);
+    (this.lines.material.uniforms.time as THREE.IUniform<number>).value = time;
     this.lines.visible = this.amount > 0.02;
   }
 }

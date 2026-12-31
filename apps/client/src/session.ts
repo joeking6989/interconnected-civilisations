@@ -1,70 +1,117 @@
 import { tideFamily, type Point } from '@holobiont/rules';
-import {
-  advanceHold,
-  balance,
-  createCoast,
-  stepCoast,
-  type BeamMode,
-  type CoastAction,
-  type CoastEvent,
-  type CoastState,
-  type Outcome,
-} from '@holobiont/simulation';
 
-/** Runs one coast on this device, one beat at a time, and remembers what the player's hand is doing. */
-export class Session {
-  state: CoastState;
-  previous: CoastState;
-  /** Where the thumb is pointing, or null when the lamp is covered. */
-  aim: Point | null = null;
-  mode: BeamMode = 'narrow';
+/** The parts of a world's state that both worlds share. */
+export interface WorldState {
+  readonly beat: number;
+  readonly tideBeat: number;
+  readonly lesson: number | null;
+  readonly nights: number;
+}
+export interface WorldEvent {
+  readonly kind: string;
+}
+
+export interface Listener<Event extends WorldEvent = WorldEvent> {
+  hear(events: readonly Event[], refused: readonly string[]): void;
+}
+
+export interface Touch {
+  readonly from: Point;
+  readonly to: Point;
+}
+
+/** Beats a quick tap waits for its turn before it is forgotten. */
+const PATIENCE = 3;
+
+/** One keeper: the world as they see it and what their hand is doing. Something else keeps the time. */
+export abstract class Session<
+  State extends WorldState = WorldState,
+  Action = unknown,
+  Event extends WorldEvent = WorldEvent,
+> {
+  previous: State;
+  touch: Touch | null = null;
   /** Nothing in the world moves while there is something to read. */
   paused = false;
-  /** Runs the quiet end of a night faster. */
+  /** Runs the quiet end of a tide faster. */
   speed = 1;
+  /** Milliseconds since the last beat landed. */
+  elapsed = 0;
 
-  private elapsed = 0;
-  private sent = 0;
-  private queued: CoastAction[] = [];
-  private saved: CoastState;
+  private queued: Action[] = [];
+  private lifted = false;
+  private counted = false;
+  private patience = 0;
 
-  constructor(
-    private readonly seed: string,
-    private readonly onBeat: (events: readonly CoastEvent[], refused: readonly Outcome[]) => void,
-  ) {
-    this.state = createCoast(seed);
-    this.previous = this.saved = this.state;
+  /** Told about every beat, after the state has moved on. */
+  listener: Listener<Event> | null = null;
+
+  constructor(public state: State) {
+    this.previous = state;
   }
 
-  begin(lessons: boolean): void {
-    this.state = createCoast(this.seed, { lessons });
-    this.previous = this.saved = this.state;
+  /** What holding the hand here would do on the next beat, if anything. */
+  protected abstract hand(touch: Touch): Action | null;
+  /** Whether the hand did something on the beat that just landed. */
+  protected abstract acted(state: State): boolean;
+
+  press(place: Point): void {
+    this.touch = { from: place, to: place };
+    this.lifted = this.counted = false;
   }
 
-  /** Marks the start of a lesson, so that running out of oil means another go and not a long wait. */
-  checkpoint(): void {
-    this.saved = this.state;
-    this.mode = 'narrow';
+  drag(place: Point): void {
+    if (this.touch && !this.lifted) this.touch = { ...this.touch, to: place };
   }
 
-  retry(): void {
-    this.state = this.previous = this.saved;
-    this.queued = [];
-    this.mode = 'narrow';
+  /** A tap shorter than a beat still counts for one beat, so quick hands are never ignored. */
+  lift(): void {
+    if (!this.touch) return;
+    if (this.counted) this.touch = null;
+    else {
+      this.lifted = true;
+      this.patience = PATIENCE;
+    }
   }
 
-  queue(action: CoastAction): void {
+  drop(): void {
+    this.touch = null;
+  }
+
+  queue(action: Action): void {
     this.queued.push(action);
   }
 
-  /** Whether a beam sent on the next beat would be accepted. Used to answer the hand before the beat lands. */
-  get canShine(): boolean {
-    const { lens, ledger } = this.state;
-    return !lens.tooHot && lens.hold.recovering === 0 && balance(ledger, 'light', 'lamp') > 0;
+  get grip(): Action | null {
+    return this.touch && this.hand(this.touch);
   }
 
-  get shining(): boolean {
-    return this.aim !== null && this.canShine;
+  takeQueued(): Action[] {
+    return this.queued.splice(0);
+  }
+
+  /** Everything the keeper wants done on the coming beat. */
+  take(): Action[] {
+    const { grip } = this;
+    return [...this.takeQueued(), ...(grip ? [grip] : [])];
+  }
+
+  land(state: State, events: readonly Event[], refused: readonly string[]): void {
+    this.previous = this.state;
+    this.state = state;
+    if (this.touch) {
+      this.counted ||= this.acted(state);
+      if (this.lifted && (this.counted || --this.patience <= 0)) this.touch = null;
+    }
+    this.listener?.hear(events, refused);
+  }
+
+  /** Puts a different moment on screen, with nothing carried over from the last one. */
+  reset(state: State): void {
+    this.state = this.previous = state;
+    this.queued = [];
+    this.touch = null;
+    this.elapsed = 0;
   }
 
   /** How far through the current beat we are, from 0 to 1, for smooth drawing between beats. */
@@ -72,33 +119,11 @@ export class Session {
     return Math.min(1, this.elapsed / tideFamily.beatMs);
   }
 
-  advance(milliseconds: number): void {
-    if (this.paused) return;
-    // A stalled tab resumes where it stopped. It never replays missed beats in a burst.
+  /** Moves the clock on. Returns true when a beat is due. A stalled tab never replays missed beats in a burst. */
+  tick(milliseconds: number): boolean {
     this.elapsed += Math.min(milliseconds * this.speed, tideFamily.beatMs);
-    if (this.elapsed < tideFamily.beatMs) return;
+    if (this.elapsed < tideFamily.beatMs) return false;
     this.elapsed -= tideFamily.beatMs;
-
-    const actions = this.queued.splice(0);
-    if (this.aim && this.canShine) actions.push({ kind: 'beam', aim: this.aim, mode: this.mode });
-    const step = stepCoast(
-      this.state,
-      actions.map((action) => ({ ...action, id: String(this.sent++) })),
-    );
-    this.previous = this.state;
-    this.state = step.state;
-    this.onBeat(
-      step.events,
-      step.outcomes.filter(({ accepted }) => !accepted),
-    );
-  }
-
-  /** Lit beats left in this hold. */
-  get holdLeft(): number {
-    const { hold } = this.state.lens;
-    if (hold.recovering > 0) return 0;
-    let left = 0;
-    for (let next = hold; next.recovering === 0; next = advanceHold('surface-light', next, true)) left++;
-    return left;
+    return true;
   }
 }

@@ -40,13 +40,20 @@ Only a new action, paid for locally, sends anything.
 | Cargo  | Mainland                                   | Districts, or lost overboard                |
 | Timber | Wreck, driftwood                           | Repairs                                     |
 
+## The reef's own rules
+
+A bed turns each usable grain of light into a grain of air, and lets go of it 4 grains to a bubble. Every grain of silt
+on a bed soaks up a grain of light first. Each home needs 8 grains a tide, and a dive needs 16. A current costs 1 or 2
+grains of warmth a beat, washes 2 grains of silt off a bed it crosses, and moves anything within 80 units of its line.
+A clogged intake holds back 32 grains of warmth a tide for each of its three steps.
+
 ## Weather is independent
 
-Natural rain and wind are worked out from the session seed and the tide number alone. No player action is an
+Natural rain, wind, daylight and swell are worked out from the session seed and the tide number alone. No player action is an
 input, so nothing anyone does can change them.
 
 ## Lessons
 
-A new keeper starts with six lessons, listed under `lessons` in the rule file. Each names the mechanics in play. The
+A new keeper starts with six lessons on the coast or five on the reef, listed in the rule file. Each names the mechanics in play. The
 rest are switched off in the simulation, not just hidden on screen: before oil is taught the lamp burns free, before
 heat is taught the lens stays cold. A lesson ends as soon as its jobs are done. Full nights always run the whole tide.

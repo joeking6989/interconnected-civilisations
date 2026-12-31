@@ -1,7 +1,7 @@
 import { tideFamily, type Circle } from '@holobiont/rules';
 import { stream } from '@holobiont/simulation';
 import * as THREE from 'three';
-import { COLOUR, mesh, roughen, SCALE, solid, toWorld } from './kit';
+import { COLOUR, mesh, roughen, SCALE, solid, toWorld } from '../scene/kit';
 
 const rock = solid(COLOUR.slateDark, { roughness: 0.6 });
 const wetLine = solid(0x46564f, { roughness: 0.5 });

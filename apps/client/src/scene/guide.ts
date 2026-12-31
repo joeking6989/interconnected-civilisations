@@ -1,8 +1,13 @@
 import * as THREE from 'three';
-import type { Guide } from '../coach';
+import type { Point } from '@holobiont/rules';
 import { COLOUR, toWorld } from './kit';
 
 const DOTS = 40;
+
+export interface Guide {
+  readonly route: readonly Point[];
+  readonly target: Point;
+}
 
 /** The dotted path and the ring to hold, shown while the first lesson is being taught. */
 export class GuideView {

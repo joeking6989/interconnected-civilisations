@@ -14,7 +14,7 @@ export function arrivalBeat(route: RouteName, beat: number): number {
   return beat + tideFamily.routes[route].delayBeats;
 }
 
-/** Advances the hold-and-recover rhythm shared by the beam and the pump by one beat. */
+/** Advances the hold-and-recover rhythm shared by the beam and the reef's pump by one beat. */
 export function advanceHold(route: RouteName, hold: Hold, used: boolean): Hold {
   const { maxHoldBeats, recoveryBeats } = tideFamily.routes[route];
   if (used) {

@@ -195,11 +195,14 @@ button:focus-visible {
   transform-origin: left;
   transition: transform 0.3s linear;
 }
-#gauges .gauge:nth-child(2) i {
+#gauges .heat i {
   background: linear-gradient(90deg, #d9a65a, var(--alarm));
 }
-#gauges .gauge:nth-child(3) i {
+#gauges .water i {
   background: #6fb9c9;
+}
+#gauges .air i {
+  background: #b9f3ea;
 }
 .track b {
   position: absolute;
@@ -251,9 +254,10 @@ button:focus-visible {
 #actions .idle strong {
   color: var(--quiet);
 }
-#sound {
+#sound,
+#leave {
   min-height: 44px;
-  margin: -8px -6px -8px 0;
+  margin: -8px -4px -8px 0;
   padding: 0 10px;
   border: 0;
   border-radius: 6px;
@@ -334,25 +338,39 @@ button:focus-visible {
     600 clamp(48px, 14vw, 104px) / 0.95 'Josefin Sans',
     sans-serif;
   letter-spacing: -0.02em;
+  text-shadow: 0 2px 24px var(--ink);
 }
 #title p {
   max-width: 26em;
   font-size: 19px;
 }
+#title nav {
+  display: grid;
+  gap: 10px;
+  width: min(420px, 100%);
+}
 #title button {
   min-height: 56px;
-  padding: 0 28px;
-  border: 0;
+  padding: 8px 18px;
+  border: 1px solid var(--line);
   border-radius: 6px;
+  background: #1c313ce6;
+  text-align: left;
+}
+#title button:first-child {
+  border-color: transparent;
   background: var(--brass);
   color: var(--ink);
+}
+#title strong,
+#title small {
+  display: block;
   font-size: 18px;
   font-weight: 600;
 }
-
-#title #skip {
-  background: #ffffff1f;
-  color: var(--enamel);
+#title small {
+  font-size: 14px;
+  font-weight: 400;
 }
 
 @media (min-width: 760px) {

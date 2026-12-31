@@ -3,6 +3,9 @@ import { z } from 'zod';
 // The page's security policy forbids building code from text, which Zod otherwise tries for speed.
 z.config({ jitless: true });
 
+/** Parts of the reef that can be held back until the player has been taught them. */
+export const REEF_MECHANICS = ['hall', 'silt', 'warmth', 'reserve', 'dive'] as const;
+
 /** Parts of the coast that can be held back until the player has been taught them. */
 export const MECHANICS = ['farm', 'heat', 'oil', 'ferry', 'scout', 'salt'] as const;
 
@@ -36,6 +39,8 @@ const boat = z.strictObject({
 const tide = z.strictObject({
   clue: z.string().min(1),
   siltedBed: z.enum(['west', 'east']).nullable(),
+  reefSiltUnits: z.strictObject({ west: count, east: count }),
+  corals: z.array(circle).min(1).max(16),
   shoals: z.array(circle).min(1).max(16),
 });
 
@@ -109,13 +114,58 @@ export const tideFamilySchema = z
     naturalRain: z.strictObject({ showers: range, beatsEach: range, grainsPerBeat: positive }),
     reef: z.strictObject({
       naturalLightUnitsPerBed: positive,
-      naturalLightFlickerBeats: positive,
+      lightFallsWithinBeats: positive,
       lightBlockedPerSoil: positive,
       oxygenPerLight: positive,
       townOxygenUnits: positive,
       diveOxygenUnits: positive,
       reserveOxygenUnits: count,
-      pumpWarmWaterPerTide: positive,
+      beds: z.strictObject({ west: circle, east: circle }),
+      homes: z.strictObject({ nursery: circle, hall: circle, workshop: circle }),
+      intake: circle,
+      chimneys: z.strictObject({ west: circle, east: circle }),
+      bubble: z.strictObject({
+        grains: positive,
+        mostAfloat: positive,
+        risePerBeat: count,
+        swayMax: count,
+        swayHoldBeats: positive,
+        glideTenths: count.max(9),
+        hull: positive,
+        freeBeats: positive,
+        lostToCoral: count,
+        surfaceAt: positive,
+        sideAt: positive,
+      }),
+      current: z.strictObject({
+        shortest: positive,
+        longest: positive,
+        strongFrom: positive,
+        halfWidth: positive,
+        gentle: z.strictObject({ push: positive, heat: positive }),
+        strong: z.strictObject({ push: positive, heat: positive }),
+        flushGrains: positive,
+      }),
+      spring: z.strictObject({
+        start: count,
+        capacity: positive,
+        rechargePerTide: positive,
+        clogLoss: count,
+        clogMax: positive,
+      }),
+      reserveTrickleBeats: positive,
+      reserveStirsSilt: count,
+      diveBeats: positive,
+      lessonLightEveryBeats: positive,
+      lessonSilt: count,
+      lessons: z
+        .array(
+          z.strictObject({
+            name: z.enum(['bubble', 'hall', 'silt', 'warmth', 'dive']),
+            uses: z.array(z.enum(REEF_MECHANICS)),
+          }),
+        )
+        .min(1),
     }),
     bank: z.strictObject({
       plots: positive,
@@ -147,13 +197,36 @@ export const tideFamilySchema = z
     if (Math.floor(rules.beatsPerTide / coast.cistern.handPumpEveryBeats) < coast.terraceWater) {
       fail('the hand pump cannot keep the terraces alive on its own');
     }
+    const { reef } = rules;
+    const { current, spring } = reef;
+    if (reef.naturalLightUnitsPerBed * rules.grainsPerUnit > reef.lightFallsWithinBeats) {
+      fail('a bed cannot receive that much light one grain at a time');
+    }
+    if (reef.lightFallsWithinBeats > rules.beatsPerTide) fail('light would fall after the tide turns');
+    if (current.shortest >= current.strongFrom || current.strongFrom >= current.longest) {
+      fail('current lengths are out of order');
+    }
+    if (spring.start > spring.capacity) fail('the spring starts over capacity');
+    if (spring.rechargePerTide <= spring.clogLoss * spring.clogMax)
+      fail('a clogged spring could never refill');
+    if (rules.grainsPerUnit % reef.bubble.grains !== 0) fail('bubbles do not divide a unit of air evenly');
+    const reefTaught = new Set(reef.lessons.flatMap(({ uses }) => uses));
+    for (const mechanic of REEF_MECHANICS) {
+      if (!reefTaught.has(mechanic)) fail(`no reef lesson teaches ${mechanic}`);
+    }
     const taught = new Set(rules.lessons.nights.flatMap(({ uses }) => uses));
     for (const mechanic of MECHANICS) if (!taught.has(mechanic)) fail(`no lesson teaches ${mechanic}`);
     if (rules.lessons.ferrySailsAt >= rules.beatsPerTide) fail('the lesson ferry would never sail');
     for (const [name, { sailsAt }] of Object.entries(coast.boats)) {
       if (sailsAt >= rules.beatsPerTide) fail(`the ${name} would never sail`);
     }
-    for (const [name, { siltedBed, shoals }] of Object.entries(rules.tides)) {
+    for (const [name, { siltedBed, shoals, corals }] of Object.entries(rules.tides)) {
+      const places = [...Object.values(reef.homes), ...Object.values(reef.beds), reef.intake];
+      for (const coral of corals) {
+        if (places.some((place) => Math.hypot(place.x - coral.x, place.y - coral.y) < place.r + coral.r)) {
+          fail(`${name}: coral grows over a home, a bed or the intake`);
+        }
+      }
       if (name !== 'first' && !siltedBed) fail(`${name} has no obstruction`);
       for (const shoal of shoals) {
         const gap = Math.hypot(shoal.x - coast.harbour.x, shoal.y - coast.harbour.y);

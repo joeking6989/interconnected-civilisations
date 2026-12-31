@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COLOUR, glow } from './kit';
+import { COLOUR, glow } from '../scene/kit';
 import { lightUniforms } from './water';
 
 const SIDES = 40;
