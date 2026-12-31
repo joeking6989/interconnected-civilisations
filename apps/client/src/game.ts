@@ -17,6 +17,8 @@ const TRY = {
   reef: 'Press below a tall vent and drag up into it. Hold it there, then go to the lighthouse and watch the sky.',
 };
 
+const page = document.getElementById('notebook') as HTMLElement;
+
 /** Runs whichever world is on screen, and whatever is keeping its time. */
 export class Game implements Listener {
   world: World;
@@ -54,8 +56,24 @@ export class Game implements Listener {
     return (this.worlds.reef ??= new ReefWorld(this.seed));
   }
 
+  /** Opens the notebook. A solo world waits while it is being read. A shared one cannot. */
+  private read(): void {
+    const { world, solo } = this;
+    world.session.paused = solo;
+    world.session.drop();
+    page.hidden = false;
+    world.notebook.show(page, () => this.closeNotebook());
+  }
+
+  private closeNotebook(): void {
+    if (page.hidden) return;
+    page.hidden = true;
+    this.world.session.paused = false;
+  }
+
   /** Puts a world on screen and starts listening to it. */
   look(side: Side): void {
+    this.closeNotebook();
     this.world.session.drop();
     this.hud.clear();
     this.world = this.open(side);
@@ -92,6 +110,7 @@ export class Game implements Listener {
 
   /** Leaves whatever is being played. The world stays on screen behind the menu. */
   stop(): void {
+    this.closeNotebook();
     this.host?.stop?.();
     this.host = null;
     this.coach.dismiss();
@@ -151,9 +170,11 @@ export class Game implements Listener {
   }
 
   private actions({ actions }: Readout): Action[] {
-    if (this.solo) return [...actions];
+    const { state } = this.world.session;
+    const notebook = state.lesson === null ? [this.world.notebook.action(() => this.read())] : [];
+    if (this.solo) return [...actions, ...notebook];
     // Time shared with another world cannot be hurried.
-    const list = actions.filter(({ key }) => key !== 'rest');
+    const list = [...actions.filter(({ key }) => key !== 'rest'), ...notebook];
     if (this.host instanceof TwoSeatHost) {
       const other: Side = this.world.side === 'coast' ? 'reef' : 'coast';
       const title = other === 'reef' ? 'Go to the reef' : 'Go to the lighthouse';

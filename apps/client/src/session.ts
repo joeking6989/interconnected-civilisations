@@ -46,6 +46,9 @@ export abstract class Session<
   /** Told about every beat, after the state has moved on. */
   listener: Listener<Event> | null = null;
 
+  /** Shown every beat, whether or not this world is the one on screen. */
+  witness?(state: State): void;
+
   constructor(public state: State) {
     this.previous = state;
   }
@@ -105,6 +108,7 @@ export abstract class Session<
       this.counted ||= this.acted(state);
       if (this.lifted && (this.counted || --this.patience <= 0)) this.touch = null;
     }
+    this.witness?.(state);
     this.listener?.hear(events, refused);
   }
 

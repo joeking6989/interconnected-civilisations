@@ -11,7 +11,9 @@ import {
   type Refusal,
 } from '@holobiont/simulation';
 import * as THREE from 'three';
+import { watchCoast } from '@holobiont/scientist';
 import type { Cue } from '../audio';
+import { Notebook } from '../notebook';
 import { SoloHost } from '../host';
 import { heading, type Action, type Gauge, type Readout, type Tag } from '../readout';
 import type { Guide } from '../scene/guide';
@@ -45,11 +47,15 @@ export class CoastWorld implements World {
   readonly solo;
   readonly stage = new CoastStage();
   readonly script;
+  readonly notebook = new Notebook('coast');
 
   constructor(seed: string) {
     this.session = new CoastSession(createCoast(seed));
     this.solo = new SoloHost(this.session, { create: createCoast, step: stepCoast }, seed);
     this.script = coastScript(this.session);
+    this.session.witness = (state) => {
+      if (state.lesson === null) this.notebook.observe(watchCoast(state));
+    };
   }
 
   draw(guide: Guide | null, milliseconds: number): void {

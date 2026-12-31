@@ -2,6 +2,7 @@ import type { Side } from '@holobiont/simulation';
 import type { Cue } from './audio';
 import type { Card } from './coach';
 import type { SoloHost } from './host';
+import type { Notebook } from './notebook';
 import type { Readout } from './readout';
 import type { Guide } from './scene/guide';
 import type { Stage } from './scene/screen';
@@ -14,6 +15,8 @@ export interface World {
   readonly solo: SoloHost;
   readonly stage: Stage;
   readonly script: Script;
+  /** This keeper's own scientist. The other world never sees it. */
+  readonly notebook: Notebook;
   draw(guide: Guide | null, milliseconds: number): void;
   readout(guide: Guide | null): Readout;
   /** One line about something that just happened, or null if the picture says enough. */

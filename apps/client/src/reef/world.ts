@@ -16,7 +16,9 @@ import {
   type ReefEvent,
   type ReefRefusal,
 } from '@holobiont/simulation';
+import { watchReef } from '@holobiont/scientist';
 import type { Cue } from '../audio';
+import { Notebook } from '../notebook';
 import { SoloHost } from '../host';
 import { heading, type Action, type Gauge, type Readout, type Tag } from '../readout';
 import type { Guide } from '../scene/guide';
@@ -48,11 +50,15 @@ export class ReefWorld implements World {
   readonly solo;
   readonly stage = new ReefStage();
   readonly script;
+  readonly notebook = new Notebook('reef');
 
   constructor(seed: string) {
     this.session = new ReefSession(createReef(seed));
     this.solo = new SoloHost(this.session, { create: createReef, step: stepReef }, seed);
     this.script = reefScript(this.session);
+    this.session.witness = (state) => {
+      if (state.lesson === null) this.notebook.observe(watchReef(state));
+    };
   }
 
   draw(guide: Guide | null, milliseconds: number): void {
