@@ -5,7 +5,7 @@ import { COLOUR, glow, mesh, solid, toWorld } from '../scene/kit';
 
 const WAKE = 22;
 const PAINT: Record<BoatName, number> = { skiff: 0x2f6f73, ferry: COLOUR.enamelRed };
-const SIZE: Record<BoatName, number> = { skiff: 1.12, ferry: 1.42 };
+const SIZE: Record<BoatName, number> = { skiff: 1.3, ferry: 1.62 };
 
 function hull(length: number, beam: number): THREE.BufferGeometry {
   const deck = new THREE.Shape();

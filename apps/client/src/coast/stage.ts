@@ -6,11 +6,14 @@ import { Stage, type Frame } from '../scene/screen';
 import { BankView } from './bank';
 import { Beam } from './beam';
 import { BoatView } from './boat';
-import { Harbour, LENS } from './harbour';
+import { Folk } from './folk';
+import { CHIMNEYS, Harbour, LENS } from './harbour';
 import type { CoastSession } from './session';
 import { COLOUR, glow, SCALE, setWetness, toWorld } from '../scene/kit';
 import { Rain } from './rain';
-import { buildLandmark, buildShoals, buildWreck } from './rocks';
+import { buildShoals, buildWreck } from './rocks';
+import { buildHeadlands, buildSky } from './sky';
+import { Smoke } from './smoke';
 import { lightUniforms, Water } from './water';
 
 const law = tideFamily.coast;
@@ -26,6 +29,11 @@ export class CoastStage extends Stage {
   private readonly bank = new BankView();
   private readonly beam = new Beam(LENS);
   private readonly rain = new Rain();
+  private readonly folk = new Folk();
+  private readonly steam = { at: [LENS.x, LENS.y + 0.9, LENS.z] as const, strength: 0 };
+  private readonly hearths = CHIMNEYS.map(({ home, at }) => ({ home, at, strength: 1 }));
+  private readonly smoke = new Smoke([...this.hearths, this.steam]);
+  private readonly sky = buildSky();
   private readonly guide = new GuideView();
   private readonly boats = BOATS.map((name) => new BoatView(name));
   private readonly marker: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
@@ -36,11 +44,10 @@ export class CoastStage extends Stage {
   private brown = 0;
   private gloom = 0;
   private readonly moon = new THREE.DirectionalLight(0xa9c8d6, MOONLIGHT);
-  private readonly sky = new THREE.HemisphereLight(0x8fb0bd, 0x2a2420, SKYLIGHT);
+  private readonly skylight = new THREE.HemisphereLight(0x8fb0bd, 0x2a2420, SKYLIGHT);
 
   constructor() {
     super();
-    this.scene.background = new THREE.Color(COLOUR.night);
     this.scene.fog = new THREE.Fog(COLOUR.fog, 95, 190);
 
     const { moon } = this;
@@ -50,7 +57,7 @@ export class CoastStage extends Stage {
     moon.shadow.mapSize.set(1024, 1024);
     moon.shadow.bias = -0.002;
     Object.assign(moon.shadow.camera, { left: -34, right: 34, top: 26, bottom: -26, far: 120 });
-    this.scene.add(this.sky, moon, moon.target);
+    this.scene.add(this.skylight, moon, moon.target);
 
     this.marker = new THREE.Mesh(
       new THREE.RingGeometry(0.93, 1, 48).rotateX(-Math.PI / 2),
@@ -61,15 +68,18 @@ export class CoastStage extends Stage {
     this.scout.position.copy(wreck.position).add(new THREE.Vector3(-2.6, 1.4, 1.6));
 
     this.scene.add(
+      this.sky,
       this.water.group,
       this.harbour.group,
+      this.folk.group,
+      this.smoke.points,
       this.bank.group,
       this.beam.group,
       this.rain.lines,
       this.rocks,
       this.guide.group,
     );
-    this.scene.add(buildLandmark(), wreck, this.scout, this.marker);
+    this.scene.add(buildHeadlands(), wreck, this.scout, this.marker);
     for (const boat of this.boats) this.scene.add(boat.group, boat.trail);
   }
 
@@ -141,6 +151,17 @@ export class CoastStage extends Stage {
     this.marker.scale.setScalar(radius);
     this.marker.material.opacity = shining ? 0.5 : 0.22;
 
+    this.folk.update(state, delta, this.time);
+    for (const hearth of this.hearths) hearth.strength = this.harbour.warmth(hearth.home);
+    // The lens steams once it is nearly too hot to use.
+    this.steam.strength = THREE.MathUtils.smoothstep(heat, 0.7, 1) * 1.6;
+    this.smoke.update(this.time);
+    this.sky.position.copy(this.camera.position);
+    this.water.reflect(
+      (['quay', 'lofts', 'terraces'] as const).map((name) => this.harbour.warmth(name)),
+      this.boats.map(({ group }) => group),
+    );
+
     this.guide.update(guide, delta, this.time);
     // The river storm sits over the west and only drizzles on the town.
     const { storming, runningBrown } = state.bank;
@@ -154,7 +175,7 @@ export class CoastStage extends Stage {
     // Storm cloud takes the moon away slowly, and gives it back slowly.
     this.gloom += (Number(storming) - this.gloom) * (1 - Math.exp(-delta * 0.9));
     this.moon.intensity = MOONLIGHT * (1 - this.gloom * 0.7);
-    this.sky.intensity = SKYLIGHT * (1 - this.gloom * 0.4);
+    this.skylight.intensity = SKYLIGHT * (1 - this.gloom * 0.4);
     this.wet += ((raining ? 1 : 0) - this.wet) * (1 - Math.exp(-delta * (raining ? 1.2 : 0.12)));
     setWetness(this.wet);
     this.water.setRain(this.rain.amount);

@@ -24,6 +24,8 @@ export class Water {
     rain: { value: 0 },
     river: { value: 0 },
     fogColour: { value: new THREE.Color(COLOUR.fog) },
+    town: { value: new THREE.Vector3() },
+    lanterns: { value: [new THREE.Vector3(), new THREE.Vector3()] },
   };
 
   constructor() {
@@ -60,6 +62,14 @@ export class Water {
     this.uniforms.river.value = brown;
   }
 
+  /** What the water gives back: each district's windows, and the lantern on any boat that is out. */
+  reflect(town: readonly number[], boats: readonly THREE.Object3D[]): void {
+    this.uniforms.town.value.fromArray(town);
+    boats.forEach(({ position, visible }, i) =>
+      this.uniforms.lanterns.value[i]?.set(position.x, position.z, Number(visible)),
+    );
+  }
+
   setRain(rain: number): void {
     this.uniforms.rain.value = rain;
   }
@@ -76,7 +86,7 @@ const SEA_VERTEX = /* glsl */ `
 
 const SEA = /* glsl */ `
   uniform float time, poolLight, rain, channels, river;
-  uniform vec3 pool, fogColour, shoals[${MAX_SHOALS}], beds[2];
+  uniform vec3 pool, fogColour, town, lanterns[2], shoals[${MAX_SHOALS}], beds[2];
   uniform vec2 silt;
   varying vec3 place;
   ${NOISE}
@@ -114,6 +124,22 @@ const SEA = /* glsl */ `
     colour += vec3(0.07, 0.13, 0.155) * fresnel;
     vec3 halfway = normalize(toEye + normalize(vec3(-0.35, 0.5, -0.75)));
     colour += vec3(0.55, 0.7, 0.74) * pow(max(dot(normal, halfway), 0.0), 160.0) * 0.06 * detail;
+    // The moon's road, broken into pieces by the swell.
+    float road = smoothstep(15.0, 1.0, abs(p.x + 13.0 + p.y * 0.2 + (h - 0.5) * 5.0));
+    float glint = smoothstep(0.56, 0.9, noise(vec2(p.x * 0.75, p.y * 2.3 + time * 0.7)) * 0.55 + h * 0.42);
+    colour += vec3(0.16, 0.21, 0.21) * road * glint * smoothstep(-6.0, -34.0, place.z);
+
+    // Window light lies on the harbour in long broken strokes, and goes out when the windows do.
+    float broken_up = smoothstep(0.42, 0.85, noise(vec2(p.x * 0.9, p.y * 5.2 + time * 1.1)));
+    vec3 across = vec3(p.x + 8.6, p.x - 15.0, p.x + 21.5) + (h - 0.5) * 1.6;
+    vec3 strokes = exp(-across * across * vec3(0.05, 0.07, 0.08)) * town;
+    float shore = smoothstep(-15.0, -3.0, place.z);
+    colour += vec3(0.3, 0.145, 0.042) * (strokes.x + strokes.y + strokes.z) * shore * shore * (0.18 + broken_up);
+    for (int i = 0; i < 2; i++) {
+      vec2 off = p - lanterns[i].xy - vec2(0.0, 1.6);
+      float stroke = exp(-off.x * off.x * 0.9) * smoothstep(5.2, 0.0, abs(off.y)) * lanterns[i].z;
+      colour += vec3(0.5, 0.26, 0.08) * stroke * (0.25 + 0.75 * broken_up);
+    }
 
     // Foam breaks where the rocks are, out to the edge that will really ground a boat.
     for (int i = 0; i < ${MAX_SHOALS}; i++) {

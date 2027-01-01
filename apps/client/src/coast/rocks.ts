@@ -64,19 +64,3 @@ export function buildWreck(): THREE.Group {
   group.rotation.set(0, 0.7, 0.22);
   return group;
 }
-
-/** A far headland, so the open sea has an end. */
-export function buildLandmark(): THREE.Group {
-  const group = new THREE.Group();
-  const far = new THREE.MeshBasicMaterial({ color: 0x17272e });
-  for (const [x, z, wide, tall] of [
-    [-34, -104, 20, 24],
-    [-14, -110, 15, 13],
-    [40, -108, 26, 17],
-  ] as const) {
-    const peak = new THREE.Mesh(roughen(new THREE.ConeGeometry(wide, tall, 7, 4), 1.6, `far/${x}`), far);
-    peak.position.set(x, tall * 0.3, z);
-    group.add(peak);
-  }
-  return group;
-}
