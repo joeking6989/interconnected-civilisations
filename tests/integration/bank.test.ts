@@ -115,14 +115,14 @@ describe('one storm, two choices', () => {
     expect(state.lit[bank.mouth].blocked).toBe(0);
   });
 
-  it('counts trapped soil once: caught, then gone to the gardens', () => {
+  it('counts trapped soil once: caught, then given to the gardens', () => {
     const { state } = run('once', {
       0: { ...FELL_TWO[0], reef: [TRAP] },
       200: { reef: [{ kind: 'empty-trap' }] },
       201: { reef: [{ kind: 'empty-trap' }] },
     });
     expect(balance(state.reef.ledger, 'soil', 'trap')).toBe(0);
-    expect(balance(state.reef.ledger, 'soil', '~garden')).toBe(UNIT);
+    expect(balance(state.reef.ledger, 'soil', 'compost')).toBe(UNIT);
   });
 });
 

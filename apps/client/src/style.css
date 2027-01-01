@@ -379,6 +379,20 @@ button:focus-visible {
   border-radius: 6px;
   background: #1c313c;
 }
+#sheet button:disabled {
+  color: var(--quiet);
+}
+#sheet select {
+  min-height: 44px;
+  max-width: 52vw;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #1c313c;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
 #sheet :is(.pair, nav) {
   display: grid;
   grid-template-columns: 1fr 1fr;

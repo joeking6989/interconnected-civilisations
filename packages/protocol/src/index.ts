@@ -1,13 +1,15 @@
 import type { Reveal } from '@holobiont/reveal';
-import type {
-  CoastEvent,
-  CoastView,
-  Outcome,
-  ReefEvent,
-  ReefView,
-  Refusal,
-  ReefRefusal,
-  Side,
+import {
+  JOBS,
+  NAMES,
+  type CoastEvent,
+  type CoastView,
+  type Outcome,
+  type ReefEvent,
+  type ReefView,
+  type Refusal,
+  type ReefRefusal,
+  type Side,
 } from '@holobiont/simulation';
 import type { Guide, Report } from '@holobiont/scientist';
 import { z } from 'zod';
@@ -24,6 +26,16 @@ const code = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const coastHand = z.strictObject({ kind: z.literal('beam'), aim: place, mode: z.enum(['narrow', 'broad']) });
 const reefHand = z.strictObject({ kind: z.literal('current'), from: place, to: place });
 
+const townDeeds = [
+  z.strictObject({
+    kind: z.literal('assign'),
+    hand: z.enum([...NAMES.coast, ...NAMES.reef]),
+    job: z.enum(JOBS),
+  }),
+  z.strictObject({ kind: z.literal('start-tool') }),
+  z.strictObject({ kind: z.literal('agree'), offer: z.string().regex(/^[a-z0-9-]{1,32}$/) }),
+] as const;
+
 /** What a button can do. Each press has its own id, so sending it twice does it once. */
 const coastDeed = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -38,11 +50,13 @@ const coastDeed = z.discriminatedUnion('kind', [
     ]),
   }),
   z.strictObject({ kind: z.literal('repair'), district: z.enum(['quay', 'lofts', 'terraces']) }),
+  ...townDeeds,
 ]);
 const reefDeed = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('open-reserve'), home: z.enum(['nursery', 'hall']) }),
   z.strictObject({ kind: z.enum(['send-diver', 'empty-trap']) }),
   z.strictObject({ kind: z.literal('set-trap'), bed: z.enum(['west', 'east']) }),
+  ...townDeeds,
 ]);
 
 export const HELLO = z.strictObject({ type: z.literal('hello'), seat: code });

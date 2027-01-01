@@ -27,6 +27,8 @@ export interface ReefPlan {
   readonly gentle?: boolean;
   /** Fill the diver's tank once the homes are safe. */
   readonly dive?: boolean;
+  /** When the intake is choked, let the homes wait and fill the diver's tank before anything else. */
+  readonly rescue?: boolean;
   /** Spend the reserve as soon as a home needs it. */
   readonly bypass?: boolean;
   /** Clear silt before moving any air. */
@@ -67,7 +69,9 @@ export function decideReef(state: ReefState, plan: ReefPlan = {}): ReefAction[] 
     else if (state.lesson === null && held >= TRAP_HOLDS) actions.push({ kind: 'empty-trap' });
   }
 
-  const wants: HomeName[] = [...DWELLINGS, ...(mayDive ? (['workshop'] as const) : [])];
+  const tank: HomeName[] = mayDive ? ['workshop'] : [];
+  const choked = plan.rescue && state.clog === law.spring.clogMax;
+  const wants: HomeName[] = choked ? [...tank, ...DWELLINGS] : [...DWELLINGS, ...tank];
   const open = wants.filter((name) => isOpen(state, name) && air(name) < capacityOf(name));
   const buried = BEDS.filter((bed) => balance(state.ledger, 'soil', `silt-${bed}`) > 0);
   const flush = () => {

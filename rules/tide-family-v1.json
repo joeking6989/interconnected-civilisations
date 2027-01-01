@@ -12,7 +12,10 @@
     "oxygen": "Air for homes and divers. Kelp makes one grain from one usable grain of light.",
     "soil": "River bank, loose silt and trapped sediment. A storm moves at most one grain a beat.",
     "cargo": "Whole crates.",
-    "timber": "Whole planks."
+    "timber": "Whole planks.",
+    "food": "Whole meals in the larder.",
+    "fish": "Whole fish on the grounds near town. They breed there.",
+    "herbs": "Bundles of healing herbs."
   },
   "routes": {
     "surface-light": {
@@ -515,5 +518,45 @@
         }
       ]
     }
+  },
+  "town": {
+    "handsMost": 6,
+    "skillTides": 2,
+    "hurtNights": 3,
+    "lostNights": 3,
+    "larder": {
+      "start": 8,
+      "capacity": 16
+    },
+    "fish": {
+      "start": 30,
+      "capacity": 40,
+      "line": 2,
+      "net": 5,
+      "netWaste": 3,
+      "parents": 10,
+      "strays": 2,
+      "thin": 12
+    },
+    "garden": {
+      "coast": 3,
+      "reefPlain": 1,
+      "reefFed": 3,
+      "reefSoil": 4
+    },
+    "tool": {
+      "timber": 2,
+      "nights": 2,
+      "uses": 6,
+      "winchLight": 4,
+      "winchBeats": 3,
+      "screenHeat": 16
+    },
+    "boat": {
+      "everyNights": 2,
+      "wake": 2
+    },
+    "wearyLight": 5,
+    "wearyHeat": 8
   }
 }

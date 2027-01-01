@@ -1,3 +1,4 @@
+import type { DatabaseSync } from 'node:sqlite';
 import type { FromKeeper, ToKeeper } from '@holobiont/protocol';
 import { HOME_GUIDE, type Guide } from '@holobiont/scientist';
 import { tideFamily } from '@holobiont/rules';
@@ -376,6 +377,20 @@ describe('seats and invites', () => {
     vi.setSystemTime(Date.now() + LIFETIME.pair);
     store.sweep();
     expect(store.pairs).toBe(0);
+  });
+});
+
+describe('a change of laws', () => {
+  it('retires worlds that can no longer be replayed, and keeps the rest', () => {
+    store.sweep();
+    const before = store.pairs;
+    expect(before).toBeGreaterThan(0);
+    const saved = JSON.stringify({ coast: { ruleHash: 'an older law' } });
+    (store as unknown as { db: DatabaseSync }).db
+      .prepare('INSERT INTO pairs (id, state, touched) VALUES (?, ?, ?)')
+      .run('old', saved, Date.now());
+    store.sweep();
+    expect(store.pairs).toBe(before);
   });
 });
 

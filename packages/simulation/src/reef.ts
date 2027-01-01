@@ -14,6 +14,18 @@ import { balance, createLedger, fill, move, type Ledger } from './ledger';
 import { fingerprint } from './rng';
 import { advanceHold, RESTED, type Hold } from './transfer';
 import { forgetOldOutcomes, isId, isPlace, settleIntents, type Outcome } from './turn';
+import {
+  acceptTown,
+  createTown,
+  isWellFormedTown,
+  NAMES,
+  passNight,
+  useTool,
+  type Town,
+  type TownAction,
+  type TownNight,
+  type TownRefusal,
+} from './town';
 import { naturalLight, sway, tideName } from './weather';
 
 const law = tideFamily.reef;
@@ -38,7 +50,8 @@ export type ReefAction =
   | { readonly kind: 'send-diver' }
   /** Lowers the one silt trap over a bed. It catches what the river brings until it is full. */
   | { readonly kind: 'set-trap'; readonly bed: BedName }
-  | { readonly kind: 'empty-trap' };
+  | { readonly kind: 'empty-trap' }
+  | TownAction;
 
 export type ReefIntent = ReefAction & { readonly id: string };
 
@@ -53,6 +66,7 @@ export type ReefRefusal =
   | 'intake-clear'
   | 'trap-there'
   | 'trap-empty'
+  | TownRefusal
   | 'not-taught-yet';
 
 export interface Bubble extends Point {
@@ -105,6 +119,9 @@ export interface ReefState {
   /** How badly the spring's intake is clogged. Each step costs warmth every tide. */
   clog: number;
   asleep: Record<Dwelling, boolean>;
+  town: Town;
+  /** What the town did last night. */
+  lastTown: TownNight | null;
   /** The river is running brown over the reef. */
   murky: boolean;
   /** Where the silt trap hangs. */
@@ -260,6 +277,7 @@ function prepare(state: ReefState): void {
 
 export function createReef(seed: string, { lessons = false, waters = seed } = {}): ReefState {
   const lesson = lessons ? 0 : null;
+  const ledger = createLedger();
   const state: ReefState = {
     ruleHash: TIDE_FAMILY_HASH,
     seed,
@@ -271,7 +289,7 @@ export function createReef(seed: string, { lessons = false, waters = seed } = {}
     lesson,
     restBeats: 0,
     nights: 0,
-    ledger: createLedger(),
+    ledger,
     hold: RESTED,
     current: null,
     bubbles: [],
@@ -279,6 +297,8 @@ export function createReef(seed: string, { lessons = false, waters = seed } = {}
     diver: { status: 'home', worked: 0 },
     clog: 0,
     asleep: { nursery: false, hall: false },
+    town: createTown(ledger, NAMES.reef),
+    lastTown: null,
     murky: false,
     trap: null,
     lit: DARK(),
@@ -323,6 +343,10 @@ function accept(state: ReefState, action: ReefAction): ReefRefusal | null {
       state.diver = { status: 'working', worked: 0 };
       return null;
     }
+    case 'assign':
+    case 'start-tool':
+    case 'agree':
+      return state.lesson === null ? acceptTown(state.town, ledger, action, 'screen') : 'not-taught-yet';
     case 'set-trap': {
       if (!reefInPlay(state, 'trap')) return 'not-taught-yet';
       if (state.trap === action.bed) return 'trap-there';
@@ -335,8 +359,8 @@ function accept(state: ReefState, action: ReefAction): ReefRefusal | null {
       if (!reefInPlay(state, 'trap')) return 'not-taught-yet';
       const held = balance(ledger, 'soil', 'trap');
       if (held === 0) return 'trap-empty';
-      // Good soil, so it goes to the gardens. It can be used once, and it is not on the reef any more.
-      move(ledger, 'soil', 'trap', '~garden', held);
+      // Good soil, so it goes to the gardens, where it can be used once.
+      move(ledger, 'soil', 'trap', 'compost', held);
       return null;
     }
   }
@@ -525,6 +549,26 @@ function workIntake(state: ReefState, events: ReefEvent[]): void {
   events.push({ kind: 'dive-done' });
 }
 
+/** A night in the reef town. Returns how many are too weary to help at the spring tomorrow. */
+function reefTown(state: ReefState): number {
+  const { ledger, town, seed, nights, tideName: tide, lit } = state;
+  const { reefPlain, reefFed, reefSoil } = tideFamily.town.garden;
+  const lush = BEDS.filter((bed) => lit[bed].landed - lit[bed].blocked >= law.townOxygenUnits * UNIT);
+  state.lastTown = passNight(town, ledger, {
+    seed,
+    night: nights + 1,
+    tide,
+    garden: () => {
+      if (balance(ledger, 'soil', 'compost') < reefSoil) return reefPlain;
+      move(ledger, 'soil', 'compost', '~grown', reefSoil);
+      return reefFed;
+    },
+    // Young fish hide in kelp that has had its light.
+    habitat: lush.length,
+  });
+  return town.hands.filter((hand) => hand.weary).length;
+}
+
 function turnTide(state: ReefState, passedLesson: boolean): ReefReport {
   const { ledger } = state;
   const lesson = currentReefLesson(state);
@@ -547,6 +591,7 @@ function turnTide(state: ReefState, passedLesson: boolean): ReefReport {
   state.lastTide = report;
   state.tide += 1;
   state.tideBeat = 0;
+  const weary = state.lesson === null ? reefTown(state) : 0;
   state.flowUsed = { ...NO_FLOW_USED };
   state.lit = DARK();
   state.murky = false;
@@ -558,8 +603,13 @@ function turnTide(state: ReefState, passedLesson: boolean): ReefReport {
     state.nights += 1;
     state.asleep = { nursery: !met.nursery, hall: !met.hall };
     const { rechargePerTide, clogLoss, clogMax, capacity } = law.spring;
-    fill(ledger, 'heat', '~earth', 'spring', rechargePerTide - state.clog * clogLoss, capacity, '~earth');
-    state.clog = Math.min(clogMax, state.clog + 1);
+    const warmth = rechargePerTide - state.clog * clogLoss - weary * tideFamily.town.wearyHeat;
+    fill(ledger, 'heat', '~earth', 'spring', warmth, capacity, '~earth');
+    // A screen over the intake keeps the mud out for a night, and the spring has to push harder through it.
+    const { screenHeat } = tideFamily.town.tool;
+    if (balance(ledger, 'heat', 'spring') >= screenHeat && useTool(state.town)) {
+      move(ledger, 'heat', 'spring', '~water', screenHeat);
+    } else state.clog = Math.min(clogMax, state.clog + 1);
   }
   state.tideName = waterFor(state);
   laySilt(state);
@@ -620,6 +670,10 @@ export function isReefIntent(intent: ReefIntent): boolean {
     case 'send-diver':
     case 'empty-trap':
       return true;
+    case 'assign':
+    case 'start-tool':
+    case 'agree':
+      return isWellFormedTown(intent);
     case 'set-trap':
       return BEDS.includes(intent.bed);
     default:

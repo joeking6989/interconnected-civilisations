@@ -69,11 +69,47 @@ export const tideFamilySchema = z
       soil: z.string().min(1),
       cargo: z.string().min(1),
       timber: z.string().min(1),
+      food: z.string().min(1),
+      fish: z.string().min(1),
+      herbs: z.string().min(1),
     }),
     routes: z.strictObject({
       'surface-light': route('light'),
       'reef-rain': route('water'),
       'river-silt': carried,
+    }),
+    /** Who lives in each town, and the slow loops that feed and mend it. The same law holds above and below. */
+    town: z.strictObject({
+      handsMost: positive.max(6),
+      skillTides: positive.max(3),
+      hurtNights: positive,
+      lostNights: positive,
+      larder: z.strictObject({ start: count, capacity: positive }),
+      fish: z.strictObject({
+        start: positive,
+        capacity: positive,
+        line: positive,
+        net: positive,
+        netWaste: count,
+        /** Fish it takes to raise one young a night. */
+        parents: positive,
+        /** How many wander in when none are left, so no mistake is ever permanent. */
+        strays: positive,
+        thin: positive,
+      }),
+      garden: z.strictObject({ coast: count, reefPlain: count, reefFed: count, reefSoil: positive }),
+      tool: z.strictObject({
+        timber: positive,
+        nights: positive,
+        uses: positive,
+        winchLight: positive,
+        winchBeats: positive,
+        screenHeat: positive,
+      }),
+      boat: z.strictObject({ everyNights: positive, wake: count }),
+      /** What each person too weary to work costs the lamp, and the spring. */
+      wearyLight: count,
+      wearyHeat: count,
     }),
     coast: z.strictObject({
       lighthouse: point,

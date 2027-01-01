@@ -35,15 +35,18 @@ its way is lost and the link never reopens.
 
 ## Where everything comes from and goes
 
-| Unit   | Comes from                                 | Turns into or leaves as                     |
-| ------ | ------------------------------------------ | ------------------------------------------- |
-| Light  | Lamp power, topped up by the sun each tide | Reaches a deep channel, or scatters         |
-| Heat   | Each lit beat                              | Cools into the air                          |
-| Water  | Rain, hand pump                            | Terraces, lens washing, overflow to the sea |
-| Oxygen | Kelp, 1 grain per usable grain of light    | Homes, dives                                |
-| Soil   | Bare river bank in a storm                 | Settles on the reef, or caught in a trap    |
-| Cargo  | Mainland                                   | Districts, or lost overboard                |
-| Timber | Wreck, willows, the old pier               | Repairs                                     |
+| Unit   | Comes from                                 | Turns into or leaves as                                  |
+| ------ | ------------------------------------------ | -------------------------------------------------------- |
+| Light  | Lamp power, topped up by the sun each tide | Reaches a deep channel, or scatters                      |
+| Heat   | Each lit beat                              | Cools into the air                                       |
+| Water  | Rain, hand pump                            | Terraces, lens washing, overflow to the sea              |
+| Oxygen | Kelp, 1 grain per usable grain of light    | Homes, dives                                             |
+| Soil   | Bare river bank in a storm                 | Settles on the reef, or caught in a trap for the gardens |
+| Cargo  | Mainland                                   | Districts, or lost overboard                             |
+| Timber | Wreck, willows, the old pier               | Repairs                                                  |
+| Food   | Fish, gardens, the boat                    | Eaten, traded, or spoiled when the larder is full        |
+| Fish   | Fish, and a few strays                     | Eaten, wasted by nets, or frightened off                 |
+| Herbs  | The ledge, the boat                        | Used on the hurt                                         |
 
 ## The reef's own rules
 
@@ -75,6 +78,31 @@ feed the town.
 A bare plot grows back for 8 grains of water, by hand or by itself once enough rain from the reef has soaked in. It holds
 from the next tide. A fully choked intake gives the vents nothing, so the way back starts with a dive: light, air, dive,
 warm water, rain, roots.
+
+## The town
+
+Each world has its own town of four people, with room for more. It starts when the lessons end, and a town nobody touches
+feeds itself for at least a month of nights while its water is good. Every night, in this order: people work, explorers
+look for whoever is missing, the hurt mend, everyone eats one meal, the fish breed, and the boat comes or doesn't.
+
+**Fish** breed from the fish that are left. The number born is the stock times 1, 2 or 3, divided by 10, rounded down. The
+multiplier comes from the keeper's own work: at the coast from how many plots of the bank have roots, at the reef from how many kelp beds
+got the light the town breathes by. A line takes 2. A net takes 5 and kills 3 young that nobody eats.
+
+**Gardens** give 3 meals at the coast if the farm was watered. At the reef they give 1, or 3 if fed 4 grains of the soil
+caught in the silt trap, which can be used once.
+
+**People** who go without supper cannot work the next night and cannot help their keeper: 5 grains of oil or 8 of warmth
+each. Anyone is good at a job once they have done it under two different kinds of tide. Skill gets one more meal or one
+more night's work out of the same job. It never takes more fish.
+
+**Tools** cost 2 timber and 2 nights at the bench, and last 6 uses. The coast's winch frees a grounded boat after 3 beats
+of light and burns 4 oil. The reef's screen keeps the intake clear for a night and costs 16 warmth.
+
+**Needs** are worked out from what the town lacks, never stored as tasks. However a lack is met, the need is gone.
+
+**Trade.** Every second night a boat names two swaps. What is agreed is put aside at once, so it cannot be promised twice. One boat
+in six never arrives, and the goods go back on the shelf. One that does arrive scares off 2 fish.
 
 ## Weather is independent
 

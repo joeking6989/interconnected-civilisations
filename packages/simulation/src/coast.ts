@@ -14,6 +14,18 @@ import { fingerprint, stream } from './rng';
 import { distance, inside, towards } from './geometry';
 import { advanceHold, RESTED, type Hold } from './transfer';
 import { forgetOldOutcomes, isId, isPlace, settleIntents, type Outcome } from './turn';
+import {
+  acceptTown,
+  createTown,
+  isWellFormedTown,
+  NAMES,
+  passNight,
+  useTool,
+  type Town,
+  type TownAction,
+  type TownNight,
+  type TownRefusal,
+} from './town';
 import { naturalRain, stormStart, tideName, wind } from './weather';
 
 const law = tideFamily.coast;
@@ -38,6 +50,7 @@ export type CoastAction =
   | { readonly kind: 'mend-ferry' }
   /** Waters in reeds on one bare plot. They hold the soil from the next tide on. */
   | { readonly kind: 'plant-reeds' }
+  | TownAction
   | { readonly kind: 'repair'; readonly district: DistrictName };
 
 export type Intent = CoastAction & { readonly id: string };
@@ -57,6 +70,7 @@ export type Refusal =
   | 'pier-gone'
   | 'ferry-sound'
   | 'bank-held'
+  | TownRefusal
   | 'not-taught-yet';
 
 /** West waters the farm directly. East fills the barrel. */
@@ -115,6 +129,9 @@ export interface CoastState {
   pier: boolean;
   /** The ferry is holed and will not sail until she is mended. */
   holed: boolean;
+  town: Town;
+  /** What the town did last night. */
+  lastTown: TownNight | null;
   /** The ferry has struck rock this tide. */
   struck: boolean;
   asleep: Record<DistrictName, boolean>;
@@ -283,6 +300,8 @@ export function createCoast(seed: string, { lessons = false, waters = seed } = {
     pier: true,
     holed: false,
     struck: false,
+    town: createTown(ledger, NAMES.coast),
+    lastTown: null,
     asleep: { quay: false, lofts: false, terraces: false },
     raining: { west: 0, east: 0 },
     wind: wind(seed, 0, 0),
@@ -364,6 +383,10 @@ function accept(state: CoastState, action: CoastAction, lampUsed: boolean): Refu
       state.holed = false;
       return null;
     }
+    case 'assign':
+    case 'start-tool':
+    case 'agree':
+      return state.lesson === null ? acceptTown(state.town, ledger, action, 'winch') : 'not-taught-yet';
     case 'plant-reeds': {
       const plot = state.bank.plots.indexOf('bare');
       if (plot < 0) return 'bank-held';
@@ -437,7 +460,16 @@ function sail(state: CoastState, name: BoatName, events: CoastEvent[]): void {
   const seesLight = lens.lit && distance(boat, lens.aim) <= law.lens[lens.mode].sight;
 
   if (boat.status === 'grounded') {
-    if (!seesLight || ++boat.freed < law.boat.refloatBeats) return;
+    if (!seesLight) return;
+    boat.freed += 1;
+    // The winch frees a boat sooner, and it runs off the lamp's own oil.
+    const { winchBeats, winchLight } = tideFamily.town.tool;
+    const oil = balance(state.ledger, 'light', 'lamp');
+    if (boat.freed === winchBeats && oil >= winchLight && useTool(state.town)) {
+      move(state.ledger, 'light', 'lamp', '~winch', winchLight);
+      boat.freed = law.boat.refloatBeats;
+    }
+    if (boat.freed < law.boat.refloatBeats) return;
     const rock = shoals(state).find((shoal) => inside(boat, shoal, law.boat.refloatClearance));
     if (rock) {
       const away = { x: rock.x + (boat.x - rock.x) * 100, y: rock.y + (boat.y - rock.y) * 100 };
@@ -548,6 +580,21 @@ function settle(state: CoastState): Record<DistrictName, boolean> {
   return met;
 }
 
+/** A night in the lighthouse town. Returns how many are too weary to help with the lamp tomorrow. */
+function coastTown(state: CoastState, watered: boolean): number {
+  const { bank, ledger, town, tideName: tide, seed, nights } = state;
+  const bare = bank.plots.filter((plot) => plot !== 'rooted').length;
+  state.lastTown = passNight(town, ledger, {
+    seed,
+    night: nights + 1,
+    tide,
+    garden: () => (watered ? tideFamily.town.garden.coast : 0),
+    // Young fish shelter under a wooded bank. Soil in the water smothers them.
+    habitat: Math.max(0, 2 - bare),
+  });
+  return town.hands.filter(({ weary }) => weary).length;
+}
+
 /** Closes one tide and opens the next. A lesson that was not finished comes round again. */
 function turnTide(state: CoastState, passedLesson: boolean, events: CoastEvent[]): TideReport {
   const { ledger, asleep } = state;
@@ -566,7 +613,9 @@ function turnTide(state: CoastState, passedLesson: boolean, events: CoastEvent[]
   state.tideBeat = 0;
   state.lightUsed = { ...NO_LIGHT_USED };
   state.scout = { status: 'home', light: 0 };
-  fill(ledger, 'light', '~sun', 'lamp', law.lamp.rechargePerTide, law.lamp.capacity, '~sun');
+  const weary = state.lesson === null ? coastTown(state, met.terraces) : 0;
+  const oil = law.lamp.rechargePerTide - weary * tideFamily.town.wearyLight;
+  fill(ledger, 'light', '~sun', 'lamp', oil, law.lamp.capacity, '~sun');
   if (state.lesson !== null) {
     if (passedLesson)
       state.lesson = state.lesson + 1 < tideFamily.lessons.nights.length ? state.lesson + 1 : null;
@@ -664,6 +713,10 @@ export function isWellFormed(intent: Intent): boolean {
     case 'mend-ferry':
     case 'plant-reeds':
       return true;
+    case 'assign':
+    case 'start-tool':
+    case 'agree':
+      return isWellFormedTown(intent);
     default:
       return false;
   }

@@ -4,6 +4,7 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { DeedOutcome } from '@holobiont/protocol';
 import type { Memory } from '@holobiont/scientist';
+import { TIDE_FAMILY_HASH } from '@holobiont/rules';
 import type { Recording, Reveal } from '@holobiont/reveal';
 import {
   createLink,
@@ -274,6 +275,10 @@ export class Store {
 
   sweep(): void {
     this.together(() => {
+      // A world can only be replayed by the laws it was played under, so a change of laws retires it.
+      this.db
+        .prepare(`DELETE FROM pairs WHERE json_extract(state, '$.coast.ruleHash') IS NOT ?`)
+        .run(TIDE_FAMILY_HASH);
       this.db.prepare('DELETE FROM pairs WHERE touched < ?').run(this.now() - LIFETIME.pair);
       this.db.prepare('DELETE FROM invites WHERE expires <= ?').run(this.now());
     });

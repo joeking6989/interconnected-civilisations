@@ -12,6 +12,7 @@ import { revealPage } from './reveal';
 import { Screen } from './scene/screen';
 import type { Action, Readout } from './readout';
 import type { Listener, Session, WorldEvent } from './session';
+import { townAction, townPage } from './town';
 import type { World } from './world';
 
 /** What to try from each seat when one visitor is playing both. */
@@ -190,14 +191,16 @@ export class Game implements Listener {
   }
 
   private actions({ actions }: Readout): Action[] {
-    const { state } = this.world.session;
-    const notebook =
-      state.lesson === null
-        ? [this.world.notebook.action(() => this.read((close) => this.world.notebook.show(close)))]
-        : [];
-    if (this.solo) return [...actions, ...notebook];
+    const { notebook, desk } = this.world;
+    const pages = desk
+      ? [
+          townAction(desk, () => this.read((close) => fill('The town', townPage(desk), close))),
+          notebook.action(() => this.read((close) => notebook.show(close))),
+        ]
+      : [];
+    if (this.solo) return [...actions, ...pages];
     // Time shared with another world cannot be hurried.
-    const list = [...actions.filter(({ key }) => key !== 'rest'), ...notebook];
+    const list = [...actions.filter(({ key }) => key !== 'rest'), ...pages];
     const { host } = this;
     if (host instanceof TwoSeatHost) {
       const other: Side = this.world.side === 'coast' ? 'reef' : 'coast';

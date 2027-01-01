@@ -1,6 +1,7 @@
 export * from './coast';
 export * from './link';
 export * from './reef';
+export * from './town';
 export * from './view';
 export { audit, balance, createLedger, fill, move, type Ledger } from './ledger';
 export { clearWater, nextLight, safeRoute } from './pilotage';

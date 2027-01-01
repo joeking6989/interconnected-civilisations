@@ -20,6 +20,7 @@ import { watchReef } from '@holobiont/scientist';
 import type { Cue } from '../audio';
 import { Notebook } from '../notebook';
 import { SoloHost } from '../host';
+import { TOWN_REFUSED, type TownDesk } from '../town';
 import { heading, type Action, type Gauge, type Readout, type Tag } from '../readout';
 import type { Guide } from '../scene/guide';
 import { upright } from '../scene/kit';
@@ -33,6 +34,7 @@ const UNIT = tideFamily.grainsPerUnit;
 /** What the town breathes in a tide, and one dive on top. */
 const LIGHT_NEEDED = law.townOxygenUnits + law.diveOxygenUnits;
 const REFUSED: Partial<Record<ReefRefusal, string>> = {
+  ...TOWN_REFUSED,
   'reserve-empty': 'The reserve is still filling.',
   'home-full': 'That home is already full.',
   'not-enough-air': 'The workshop needs more air before anyone can dive.',
@@ -59,6 +61,13 @@ export class ReefWorld implements World {
     this.session.witness = (state) => {
       if (state.lesson === null) this.notebook.observe(watchReef(state));
     };
+  }
+
+  get desk(): TownDesk | null {
+    const { session, side } = this;
+    const { lesson, town, ledger } = session.state;
+    if (lesson !== null) return null;
+    return { side, town, ledger, order: (action) => session.queue(action) };
   }
 
   draw(guide: Guide | null, milliseconds: number): void {

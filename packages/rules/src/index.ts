@@ -19,6 +19,6 @@ export type Point = TideFamily['coast']['lighthouse'];
 export type Circle = TideFamily['coast']['harbour'];
 
 /** SHA-256 of rules/tide-family-v1.json. A test fails if the file changes without this changing too. */
-export const TIDE_FAMILY_HASH = '865d8e822bccd3c711a8af5299969a464e0aefe0effd2fa01796777fc9b71c17';
+export const TIDE_FAMILY_HASH = '1e938dc1c21cba8ca9fb3ff73ca6ad45cc43c4f31a24fd3ff20c4d26489f802e';
 
 export const tideFamily: TideFamily = tideFamilySchema.parse(source);

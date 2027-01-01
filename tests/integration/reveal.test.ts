@@ -11,7 +11,10 @@ import {
   type Intent,
   type LinkState,
   type ReefIntent,
+  JOBS,
+  type Job,
   type ReefState,
+  type TownAction,
 } from '@holobiont/simulation';
 import { decide } from '../support/coast-pilot';
 import { decideReef } from '../support/reef-pilot';
@@ -45,6 +48,19 @@ function record(
   return { recording: { seed, inputs, cutAt }, state, seen };
 }
 const quiet = () => [];
+/** A keeper who changes their town round every night and takes whatever a boat offers. */
+const townDay = ({ tideBeat, town }: Pick<LinkState['coast'], 'tideBeat' | 'town'>): TownAction[] =>
+  tideBeat !== 10
+    ? []
+    : [
+        ...town.hands.map(({ name }, i) => ({
+          kind: 'assign' as const,
+          hand: name,
+          job: JOBS[(i + town.trips) % JOBS.length] as Job,
+        })),
+        ...town.offers.slice(0, 1).map(({ id }) => ({ kind: 'agree' as const, offer: id })),
+        { kind: 'start-tool' as const },
+      ];
 
 describe('the reveal', () => {
   it('plays a busy pair again exactly, with somebody away for part of it', slow, () => {
@@ -52,8 +68,9 @@ describe('the reveal', () => {
     const { recording, state } = record(
       'busy',
       beatsPerTide * 2 + 50,
-      ({ beat, coast }) => (beat > 300 && beat < 340 ? null : decide(coast, { wood: 'willows' }).map(id)),
-      ({ reef }) => decideReef(reef).map(id),
+      ({ beat, coast }) =>
+        beat > 300 && beat < 340 ? null : [...decide(coast, { wood: 'willows' }), ...townDay(coast)].map(id),
+      ({ reef }) => [...decideReef(reef), ...townDay(reef)].map(id),
       beatsPerTide * 2 + 50,
     );
     const told = reveal(recording, state);

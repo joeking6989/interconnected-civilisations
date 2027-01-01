@@ -7,6 +7,7 @@ import type { Readout } from './readout';
 import type { Guide } from './scene/guide';
 import type { Stage } from './scene/screen';
 import type { Session, WorldEvent } from './session';
+import type { TownDesk } from './town';
 
 /** Everything one world has to supply. The page, the coach and the sound treat both worlds the same. */
 export interface World {
@@ -17,6 +18,8 @@ export interface World {
   readonly script: Script;
   /** This keeper's own scientist. The other world never sees it. */
   readonly notebook: Notebook;
+  /** The town's own affairs, or null while the lessons are still on. */
+  readonly desk: TownDesk | null;
   draw(guide: Guide | null, milliseconds: number): void;
   readout(guide: Guide | null): Readout;
   /** One line about something that just happened, or null if the picture says enough. */

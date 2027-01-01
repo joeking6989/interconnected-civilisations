@@ -17,6 +17,7 @@ import {
 import type { Card } from '../coach';
 import type { Goal } from '../readout';
 import type { Guide } from '../scene/guide';
+import { townStory } from '../town';
 import type { Script } from '../world';
 import type { ReefSession } from './session';
 
@@ -157,6 +158,7 @@ function reportCard(state: ReefView): Card {
       dark.length === 0
         ? 'The lights are on in both domes.'
         : 'Everyone is sheltering in the workshop. Fill a dark home and they move back in.',
+      ...townStory('reef', state.lastTown),
       `The tide has moved the coral. ${silted ? `Silt has come down on the ${silted} kelp.` : 'Both beds are clear.'}`,
     ],
     button: `Start night ${state.nights + 1}`,

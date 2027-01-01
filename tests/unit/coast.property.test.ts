@@ -1,4 +1,5 @@
 import * as fc from 'fast-check';
+import { townOrder } from '../support/town-orders';
 import { describe, expect, it } from 'vitest';
 import { tideFamily } from '@holobiont/rules';
 import {
@@ -48,6 +49,7 @@ const intent: fc.Arbitrary<Intent> = fc.oneof(
       district: fc.constantFrom('quay' as const, 'lofts' as const, 'terraces' as const),
     }),
   },
+  { weight: 1, arbitrary: townOrder(id) },
 );
 const script = fc.array(fc.array(intent, { maxLength: 4 }), { minLength: 1, maxLength: 520 });
 
