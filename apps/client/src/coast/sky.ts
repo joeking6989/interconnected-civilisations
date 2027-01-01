@@ -38,7 +38,9 @@ export function buildSky(): THREE.Mesh {
           vec2 cell = floor(p * 15.0);
           float star = step(0.965, hash(cell)) * smoothstep(0.16, 0.02, length((fract(p * 15.0) - 0.5) * vec2(2.27, 1.0)));
           colour += vec3(0.55, 0.62, 0.66) * star * (1.0 - thick) * smoothstep(0.04, 0.16, up);
-          float near = max(dot(normalize(way), moon), 0.0);
+          // This high in a tall view, perspective would draw the moon as an egg.
+          vec3 off = (normalize(way) - moon) * vec3(1.0, 1.4, 1.4);
+          float near = max(1.0 - dot(off, off) * 0.5, 0.0);
           float disc = smoothstep(0.99925, 0.9995, near);
           float seas = 0.82 + 0.25 * noise(p * 16.0);
           colour = mix(colour, vec3(0.78, 0.84, 0.8) * seas, disc * (1.0 - thick * 0.75));
