@@ -2,6 +2,8 @@
 export interface Readout {
   readonly title: string;
   readonly untimed: boolean;
+  /** Beats in a night, for a world whose nights are not the usual length. */
+  readonly beats?: number;
   readonly goals: readonly Goal[];
   readonly gauges: readonly Gauge[];
   readonly actions: readonly Action[];

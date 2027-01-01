@@ -516,8 +516,9 @@ describe('another season', () => {
 describe('a third keeper', () => {
   function three() {
     const { seat, invite, also } = store.open('coast');
-    expect(also.side).toBe('sky');
-    expect([store.join(invite)?.side, store.join(also.invite)?.side]).toEqual(['reef', 'sky']);
+    expect(also.map(({ side }) => side)).toEqual(['sky', 'leaf']);
+    expect(store.join(invite)?.side).toBe('reef');
+    expect(store.join(also[0]?.invite ?? '')?.side).toBe('sky');
     pair = store.claim(seat)?.pair as string;
     room = open();
     return [arrive('coast'), arrive('reef'), arrive('sky')] as const;

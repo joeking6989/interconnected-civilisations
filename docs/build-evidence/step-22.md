@@ -6,7 +6,7 @@ each layer, so getting anywhere means finding the layer that goes there. It play
 | What had to be true                         | Where it is shown                                                                                                   |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | Each world can be kept alone                | `sky.test.ts`: a scripted keeper waters both gardens on more than 3 nights in 4 over 40 seeds. Doing nothing never does |
-| It teaches itself                           | All five lessons finish on all 40 seeds, and `tests/e2e/sky.mjs` learns them in a browser with a pointer            |
+| It teaches itself                           | All five lessons finish on all 40 seeds, and `tests/e2e/learn.mjs sky` learns them in a browser with a pointer            |
 | Exchange is by quantity and time            | Four new routes, each one grain a beat with a fixed delay. Three are only ever by-products of something worth doing |
 | Where the raft goes changes everyone's night | Over a vent, the raft gains warmth and the coast gets less rain. Away from it, neither                              |
 | Nobody can be cut off                       | At most one grain of vent water in two can be caught. The sky cannot touch anything else of anyone's                |

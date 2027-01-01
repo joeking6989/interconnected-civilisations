@@ -33,6 +33,12 @@ const WORDS = {
     dark: 'Drop no water and leave the clouds alone for 12 seconds.',
     try: 'Drop water, wait, then part the clouds on the same side. Do it twice.',
   },
+  leaf: {
+    falling: 'rain or light',
+    signal: 'let drops gather and shine',
+    dark: 'Tip every drop off the leaf and keep it bare for 12 seconds.',
+    try: 'Let four drops gather, tip them off, and let four more gather. Do it twice.',
+  },
 } as const;
 const TESTS_SHOWN = 6;
 const seconds = (beats: number) => beats / 2;

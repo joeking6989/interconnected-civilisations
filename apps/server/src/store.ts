@@ -44,7 +44,7 @@ const SCHEMA = `
   ) STRICT, WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS beats (
     pair TEXT NOT NULL REFERENCES pairs ON DELETE CASCADE, beat INTEGER NOT NULL,
-    coast TEXT, reef TEXT, sky TEXT, PRIMARY KEY (pair, beat)
+    coast TEXT, reef TEXT, sky TEXT, leaf TEXT, PRIMARY KEY (pair, beat)
   ) STRICT, WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS deeds (
     pair TEXT NOT NULL REFERENCES pairs ON DELETE CASCADE, side TEXT NOT NULL, id TEXT NOT NULL,
@@ -85,7 +85,7 @@ const secret = () => randomBytes(32).toString('base64url');
 /** Only hashes are stored, so reading the database does not let anyone take a seat. */
 const hashed = (value: string) => createHash('sha256').update(value).digest('hex');
 /** Raised whenever a table changes shape. Shared worlds are short-lived, so an older file is emptied, not converted. */
-const SHAPE = 2;
+const SHAPE = 3;
 
 /** The only thing that touches the database. One process at a time may own the file. */
 export class Store {
@@ -140,17 +140,17 @@ export class Store {
   }
 
   /** Opens linked worlds and seats whoever asked. Each other seat waits behind its own one-use invite. */
-  open(side: Side): { seat: string; invite: string; also: { side: Side; invite: string } } {
-    const [seat, invite, second] = [secret(), secret(), secret()];
-    const [near, far] = SIDES.filter((one) => one !== side) as [Side, Side];
+  open(side: Side): { seat: string; invite: string; also: { side: Side; invite: string }[] } {
+    const seat = secret();
+    const empty = SIDES.filter((one) => one !== side).map((one) => ({ side: one, invite: secret() }));
     this.together(() => {
       const id = this.create(createLink(randomUUID()));
       this.seat(seat, id, side);
       const add = this.db.prepare('INSERT INTO invites VALUES (?, ?, ?, ?)');
-      add.run(hashed(invite), id, near, this.now() + LIFETIME.invite);
-      add.run(hashed(second), id, far, this.now() + LIFETIME.invite);
+      for (const place of empty) add.run(hashed(place.invite), id, place.side, this.now() + LIFETIME.invite);
     });
-    return { seat, invite, also: { side: far, invite: second } };
+    const [near, ...also] = empty;
+    return { seat, invite: near?.invite ?? '', also };
   }
 
   /** Swaps an invite for a seat. Unknown, used and expired invites all look the same from outside. */
@@ -204,13 +204,14 @@ export class Store {
     this.together(() => {
       this.saveState(pair, state);
       this.db
-        .prepare('INSERT INTO beats VALUES (?, ?, ?, ?, ?)')
+        .prepare('INSERT INTO beats VALUES (?, ?, ?, ?, ?, ?)')
         .run(
           pair,
           beat,
           intents.coast && JSON.stringify(intents.coast),
           intents.reef && JSON.stringify(intents.reef),
           intents.sky ? JSON.stringify(intents.sky) : null,
+          intents.leaf ? JSON.stringify(intents.leaf) : null,
         );
       for (const side of SIDES) {
         for (const outcome of outcomes[side]) this.answer(pair, side, outcome);
@@ -287,7 +288,7 @@ export class Store {
       };
       const terms: Terms = {
         season: this.load(pair).coast.season + 1,
-        legacies: { coast: of('coast'), reef: of('reef'), sky: null },
+        legacies: { coast: of('coast'), reef: of('reef'), sky: null, leaf: null },
       };
       const next = this.create(createLink(randomUUID(), terms));
       this.db.prepare('UPDATE seats SET pair = ? WHERE pair = ?').run(next, pair);
@@ -323,9 +324,14 @@ export class Store {
       terms: termsOf(state),
       cutAt: typeof row?.cut === 'number' ? row.cut : null,
       inputs: this.db
-        .prepare('SELECT coast, reef, sky FROM beats WHERE pair = ? ORDER BY beat')
+        .prepare('SELECT coast, reef, sky, leaf FROM beats WHERE pair = ? ORDER BY beat')
         .all(pair)
-        .map(({ coast, reef, sky }) => ({ coast: read(coast), reef: read(reef), sky: read(sky) })),
+        .map(({ coast, reef, sky, leaf }) => ({
+          coast: read(coast),
+          reef: read(reef),
+          sky: read(sky),
+          leaf: read(leaf),
+        })),
     };
   }
 

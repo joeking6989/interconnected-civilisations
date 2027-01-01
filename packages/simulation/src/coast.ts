@@ -677,6 +677,8 @@ export function stepCoast(
   previous: CoastState,
   intents: readonly Intent[],
   received: Readonly<Record<Catchment, number>> = { west: 0, east: 0 },
+  /** Lamp light that came back off something wet. */
+  glint = 0,
 ): CoastStep {
   const state = structuredClone(previous);
   const events: CoastEvent[] = [];
@@ -693,6 +695,8 @@ export function stepCoast(
   if (lit) shine(state, events, outbound);
   else cool(state, events, outbound);
   state.lens.hold = advanceHold('surface-light', state.lens.hold, lit);
+
+  fill(state.ledger, 'light', '~glint', 'lamp', glint, law.lamp.capacity, '~scattered');
 
   const natural = naturalRain(state.seed, state.tide)[state.tideBeat] ?? 0;
   state.raining = { west: received.west, east: natural + received.east };

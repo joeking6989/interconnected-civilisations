@@ -1,4 +1,5 @@
 export * from './coast';
+export * from './leaf';
 export * from './link';
 export * from './reef';
 export * from './sky';

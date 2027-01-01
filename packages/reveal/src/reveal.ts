@@ -2,14 +2,17 @@ import { tideFamily, type BedName, type RouteName } from '@holobiont/rules';
 import {
   balance,
   BEDS,
+  BUDS,
   canonical,
   createLink,
+  nightBeats,
   cutLink,
   HOMES,
   LANDS_ON,
   SENT_BY,
   stepLink,
   type Intent,
+  type LeafIntent,
   type LinkState,
   type ReefIntent,
   type SettledTransfer,
@@ -23,6 +26,7 @@ export interface Inputs {
   readonly coast: readonly Intent[] | null;
   readonly reef: readonly ReefIntent[] | null;
   readonly sky?: readonly SkyIntent[] | null;
+  readonly leaf?: readonly LeafIntent[] | null;
 }
 
 /** Everything needed to play a pair again exactly as it happened. */
@@ -50,7 +54,8 @@ export interface Passage {
   readonly clock: readonly [number, number];
 }
 
-export type Gauge = 'barrel' | 'farm' | 'bank' | 'west-light' | 'east-light' | 'air' | 'warmth';
+export type Gauge =
+  'barrel' | 'farm' | 'bank' | 'west-light' | 'east-light' | 'air' | 'warmth' | 'oil' | 'buds' | 'sugar';
 /** The same night played twice, with one passage taken out of the second. */
 export interface Difference {
   readonly passage: number;
@@ -84,15 +89,22 @@ function again(state: LinkState, { inputs, cutAt }: Recording, without: Readonly
 const NOTHING_TAKEN: ReadonlySet<number> = new Set();
 
 /** What each world's instruments say about how the night is going, in whole grains or plots. */
-function gauges({ coast, reef, sky }: LinkState, side: Side): Partial<Record<Gauge, number>> {
+function gauges({ coast, reef, sky, leaf }: LinkState, side: Side): Partial<Record<Gauge, number>> {
   if (side === 'coast') {
     return {
+      oil: balance(coast.ledger, 'light', 'lamp'),
       barrel: balance(coast.ledger, 'water', 'cistern'),
       farm: balance(coast.ledger, 'water', 'terraces'),
       bank: coast.bank.plots.filter((plot) => plot !== 'bare').length,
     };
   }
   if (side === 'sky') return { warmth: balance(sky.ledger, 'heat', 'store') };
+  if (side === 'leaf') {
+    return {
+      buds: BUDS.reduce((sum, bud) => sum + balance(leaf.ledger, 'water', bud), 0),
+      sugar: balance(leaf.ledger, 'light', 'store'),
+    };
+  }
   const usable = (bed: BedName) => reef.lit[bed].landed - reef.lit[bed].blocked;
   const inBubbles = reef.bubbles.length * tideFamily.reef.bubble.grains;
   const homes = [...HOMES, ...BEDS.map((bed) => `kelp-${bed}`)];
@@ -123,7 +135,7 @@ function passagesOf(log: Log): { passage: Passage; ids: Set<number> }[] {
 /** Plays from just before a passage landed to the end of that night, and reads the receiver's gauges. */
 function outcome(start: LinkState, recording: Recording, side: Side, without: ReadonlySet<number>) {
   let state: LinkState = { ...start, moving: start.moving.filter(({ id }) => !without.has(id)) };
-  while (state.beat < recording.inputs.length && state[side].tideBeat < tideFamily.beatsPerTide - 1) {
+  while (state.beat < recording.inputs.length && state[side].tideBeat < nightBeats(side) - 1) {
     ({ state } = again(state, recording, without));
   }
   return gauges(state, side);
@@ -182,9 +194,10 @@ export function reveal(recording: Recording, saved: LinkState): Reveal {
 }
 
 /** Old answers to button presses are kept beside a saved world and not in it, so they are left out of the match. */
-const plain = ({ coast, reef, sky, ...rest }: LinkState) => ({
+const plain = ({ coast, reef, sky, leaf, ...rest }: LinkState) => ({
   ...rest,
   coast: { ...coast, outcomes: {} },
   reef: { ...reef, outcomes: {} },
   sky: { ...sky, outcomes: {} },
+  leaf: { ...leaf, outcomes: {} },
 });

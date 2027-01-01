@@ -14,7 +14,11 @@ import {
   type SkyEvent,
   type SkyRefusal,
   type SkyView,
+  type LeafEvent,
+  type LeafRefusal,
+  type LeafView,
 } from '@holobiont/simulation';
+import { tideFamily } from '@holobiont/rules';
 import type { Guide, Report } from '@holobiont/scientist';
 import { z } from 'zod';
 
@@ -32,6 +36,9 @@ const reefHand = z.strictObject({ kind: z.literal('current'), from: place, to: p
 
 /** The sky's hand has nothing to say but that it is down. */
 const skyHand = z.strictObject({ kind: z.literal('burn') });
+
+const leaning = z.int().min(-tideFamily.leaf.roll.leanMost).max(tideFamily.leaf.roll.leanMost);
+const leafHand = z.strictObject({ kind: z.literal('lean'), x: leaning, y: leaning });
 
 const townHand = z.enum([...NAMES.coast, ...NAMES.reef]);
 const townDeeds = [
@@ -71,6 +78,8 @@ const skyDeed = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('drop-water') }),
   z.strictObject({ kind: z.literal('part-clouds'), side: z.enum(['west', 'east']) }),
 ]);
+
+const leafDeed = z.discriminatedUnion('kind', [z.strictObject({ kind: z.literal('curl') })]);
 
 const legacyChoice = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('tool') }),
@@ -112,18 +121,21 @@ export const FROM_KEEPER = {
   coast: from(coastHand, coastDeed),
   reef: from(reefHand, reefDeed),
   sky: from(skyHand, skyDeed),
+  leaf: from(leafHand, leafDeed),
 } as const;
 
 export type CoastHand = z.infer<typeof coastHand>;
 export type ReefHand = z.infer<typeof reefHand>;
 export type SkyHand = z.infer<typeof skyHand>;
+export type LeafHand = z.infer<typeof leafHand>;
+export type LeafDeed = z.infer<typeof leafDeed>;
 export type SkyDeed = z.infer<typeof skyDeed>;
 export type CoastDeed = z.infer<typeof coastDeed>;
 export type ReefDeed = z.infer<typeof reefDeed>;
 export type FromKeeper = z.infer<(typeof FROM_KEEPER)[Side]>;
 
 /** The answer to a deed. Stale means it was decided too long ago to still be what the keeper wants. */
-export type DeedOutcome = Outcome<Refusal | ReefRefusal | SkyRefusal | 'stale'>;
+export type DeedOutcome = Outcome<Refusal | ReefRefusal | SkyRefusal | LeafRefusal | 'stale'>;
 
 export type ToKeeper =
   | {
@@ -132,14 +144,14 @@ export type ToKeeper =
       readonly beat: number;
       /** Whether this world still shares its weather. */
       readonly sharing: boolean;
-      readonly world: CoastView | ReefView | SkyView;
+      readonly world: CoastView | ReefView | SkyView | LeafView;
     }
   | {
       readonly type: 'beat';
       /** Counts up by one. A jump means this keeper was away. */
       readonly beat: number;
-      readonly world: CoastView | ReefView | SkyView;
-      readonly events: readonly (CoastEvent | ReefEvent | SkyEvent)[];
+      readonly world: CoastView | ReefView | SkyView | LeafView;
+      readonly events: readonly (CoastEvent | ReefEvent | SkyEvent | LeafEvent)[];
       readonly outcomes: readonly DeedOutcome[];
     }
   | { readonly type: 'outcome'; readonly outcome: DeedOutcome }
@@ -170,6 +182,6 @@ export interface SeatReply {
   readonly seat: string;
   readonly side: Side;
   readonly invite?: string;
-  /** A second invite, for the third world, and only for whoever opened the pair. */
-  readonly also?: { readonly side: Side; readonly invite: string };
+  /** One more invite for each world still empty, and only for whoever opened this one. */
+  readonly also?: readonly { readonly side: Side; readonly invite: string }[];
 }

@@ -3,15 +3,16 @@ import {
   Scientist,
   watchCoast,
   watchReef,
+  watchLeaf,
   watchSky,
   type Guide,
   type Report,
   type Sighting,
 } from '@holobiont/scientist';
-import type { CoastView, ReefView, Side, SkyView } from '@holobiont/simulation';
+import type { LeafView, CoastView, ReefView, Side, SkyView } from '@holobiont/simulation';
 import type { Store } from './store';
 
-const WATCH = { coast: watchCoast, reef: watchReef, sky: watchSky } as const;
+const WATCH = { coast: watchCoast, reef: watchReef, sky: watchSky, leaf: watchLeaf } as const;
 
 /** What makes one report worth sending again. */
 const gist = ({ verdict, tests, idea, trying, gaps, outdated, guide }: Report): string =>
@@ -40,7 +41,7 @@ export class Agent {
   }
 
   /** Takes in one beat. Returns a report only when it has something new to say. */
-  watch(world: CoastView | ReefView | SkyView, guide: Guide): Report | null {
+  watch(world: CoastView | ReefView | SkyView | LeafView, guide: Guide): Report | null {
     this.guide = guide;
     if (!this.scientist) return null;
     this.scientist.adopt(guide);

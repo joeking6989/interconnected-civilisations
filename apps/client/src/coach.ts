@@ -12,6 +12,7 @@ export interface Card {
 const GRADUATED = {
   coast: 'holobiont.graduated',
   reef: 'holobiont.graduated.reef',
+  leaf: 'holobiont.graduated.leaf',
   sky: 'holobiont.graduated.sky',
 };
 

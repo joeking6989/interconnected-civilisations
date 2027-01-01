@@ -4,6 +4,7 @@ import type {
   FromKeeper,
   LegacyChoice,
   ReefHand,
+  LeafHand,
   SkyHand,
   ToKeeper,
 } from '@holobiont/protocol';
@@ -13,6 +14,8 @@ import {
   cutLink,
   SIDES,
   viewSky,
+  viewLeaf,
+  type LeafIntent,
   type SkyIntent,
   legaciesOf,
   stepLink,
@@ -34,11 +37,17 @@ const PAID_BY: Record<Side, RouteName> = {
   coast: 'surface-light',
   reef: 'reef-rain',
   sky: 'cloud-rain',
+  leaf: 'leaf-drip',
 };
 type Deed = Extract<FromKeeper, { type: 'deed' }>;
 
-const seenBy = (side: Side, { coast, reef, sky }: LinkState) =>
-  side === 'coast' ? viewCoast(coast) : side === 'reef' ? viewReef(reef) : viewSky(sky);
+const SEEN_BY = {
+  coast: ({ coast }: LinkState) => viewCoast(coast),
+  reef: ({ reef }: LinkState) => viewReef(reef),
+  sky: ({ sky }: LinkState) => viewSky(sky),
+  leaf: ({ leaf }: LinkState) => viewLeaf(leaf),
+} as const;
+const seenBy = (side: Side, state: LinkState) => SEEN_BY[side](state);
 
 const isChoice = (one: Legacy, choice: LegacyChoice) =>
   choice.kind === 'tool'
@@ -53,7 +62,7 @@ export interface Keeper {
 
 interface Place {
   readonly keeper: Keeper;
-  hand: CoastHand | ReefHand | SkyHand | null;
+  hand: CoastHand | ReefHand | SkyHand | LeafHand | null;
   deeds: Deed[];
   heard: number;
 }
@@ -79,7 +88,7 @@ export class Room {
   ) {
     this.link = store.load(pair);
     const agent = (side: Side) => new Agent(pair, side, store, guide());
-    this.agents = { coast: agent('coast'), reef: agent('reef'), sky: agent('sky') };
+    this.agents = { coast: agent('coast'), reef: agent('reef'), sky: agent('sky'), leaf: agent('leaf') };
   }
 
   /** How long a keeper can go unheard before they count as away. */
@@ -228,7 +237,9 @@ export class Room {
   }
 
   /** What a keeper wants done this beat, or null if they are not here to want anything. */
-  private intents(side: Side): ((CoastHand | ReefHand | SkyHand | Deed['deed']) & { id: string })[] | null {
+  private intents(
+    side: Side,
+  ): ((CoastHand | ReefHand | SkyHand | LeafHand | Deed['deed']) & { id: string })[] | null {
     const place = this.places.get(side);
     if (!place || Date.now() - place.heard > this.silence(side)) return null;
     const deeds = place.deeds.splice(0).map(({ id, deed }) => ({ ...deed, id }));
@@ -243,6 +254,7 @@ export class Room {
       coast: this.intents('coast') as Intent[] | null,
       reef: this.intents('reef') as ReefIntent[] | null,
       sky: this.intents('sky') as SkyIntent[] | null,
+      leaf: this.intents('leaf') as LeafIntent[] | null,
     };
     const step = stepLink(this.link, intents);
     // The deeds table remembers every answer for good, so the world does not need to carry its own copy.
@@ -251,6 +263,7 @@ export class Room {
       coast: { ...step.state.coast, outcomes: {} },
       reef: { ...step.state.reef, outcomes: {} },
       sky: { ...step.state.sky, outcomes: {} },
+      leaf: { ...step.state.leaf, outcomes: {} },
     };
     const answers = (outcomes: readonly Outcome[] = []) =>
       outcomes.filter(({ id }) => !id.startsWith('hand:')) as DeedOutcome[];
@@ -258,6 +271,7 @@ export class Room {
       coast: answers(step.coast?.outcomes),
       reef: answers(step.reef?.outcomes),
       sky: answers(step.sky?.outcomes),
+      leaf: answers(step.leaf?.outcomes),
     };
     this.store.saveBeat(this.pair, {
       beat,

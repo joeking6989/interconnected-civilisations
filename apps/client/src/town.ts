@@ -42,7 +42,7 @@ export const CRAFT: Record<Job, string> = {
 };
 /** What each place turned out to be, in the words of whoever found it. */
 /** The worlds with a town in them. */
-export type TownSide = Exclude<Side, 'sky'>;
+export type TownSide = Exclude<Side, 'sky' | 'leaf'>;
 
 const FOUND: Record<TownSide, Record<Place, readonly [name: string, tale: string]>> = {
   coast: {

@@ -97,6 +97,27 @@ Gardens that get it send down wood for the stove: 12 grains each, and 24 from th
 
 A raft can catch at most every second grain over a vent, and none at all while it rests in the low cloud.
 
+## The leaf
+
+A leaf grows on the coast's first willow, which is the last one its keeper will ever fell. A lean of up to 2 steps each way adds 3
+units a beat to every drop for each step, and each beat a drop keeps 8 tenths of its speed. Dew settles every 10 beats, 2
+grains to a drop, while fewer than 4 drops lie there. A bud needs 4 grains a night, and a night is 120 beats. Curling the edges costs 6
+grains of light and lasts 20 beats. A drop that reaches the stem is drunk, and each grain of it gives 2 grains of light.
+
+The leaf and the coast only meet as averages over 16 beats. In each look, at most one grain of each of these passes:
+
+| From the coast to the leaf       | If, of 16 beats                          |
+| -------------------------------- | ---------------------------------------- |
+| A grain of rain, as a small drop | It rained on the west, or stormed, for 2 |
+| A grain of light, into its store | The lamp was lit and facing west for 4   |
+
+| From the leaf to the coast        | If, of 16 beats               |
+| --------------------------------- | ----------------------------- |
+| A grain of rain on the west       | 2 grains ran down the stem    |
+| A grain of oil back into the lamp | 4 drops lay on the leaf for 8 |
+
+If nothing is rooted where that willow stood, nothing passes. The leaf carries on.
+
 ## The town
 
 Each world has its own town of four people, with room for more. It starts when the lessons end, and a town nobody touches

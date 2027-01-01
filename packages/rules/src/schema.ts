@@ -12,6 +12,9 @@ export const MECHANICS = ['farm', 'heat', 'oil', 'ferry', 'scout', 'salt', 'bank
 /** Parts of the sky that can be held back until the player has been taught them. */
 export const SKY_MECHANICS = ['east', 'fuel', 'thunder', 'ballast', 'high', 'clouds'] as const;
 
+/** Parts of the leaf that can be held back until the player has been taught them. */
+export const LEAF_MECHANICS = ['buds', 'holes', 'curl'] as const;
+
 const count = z.number().int().nonnegative();
 const positive = z.number().int().positive();
 const coordinate = z.number().int().min(-2000).max(2000);
@@ -85,6 +88,10 @@ export const tideFamilySchema = z
       'vent-warmth': carried('heat'),
       'cloud-rain': carried('water'),
       moonlight: carried('light'),
+      'bank-rain': carried('water'),
+      'bank-light': carried('light'),
+      'leaf-drip': carried('water'),
+      'leaf-glint': carried('light'),
     }),
     /** Who lives in each town, and the slow loops that feed and mend it. The same law holds above and below. */
     town: z.strictObject({
@@ -273,6 +280,48 @@ export const tideFamilySchema = z
         )
         .min(1),
     }),
+    /** A world on one willow leaf. Its nights are shorter, and it meets the coast only in averages. */
+    leaf: z.strictObject({
+      beatsPerNight: positive,
+      blade: z.strictObject({
+        stem: positive,
+        tip: positive,
+        widest: positive,
+        narrowest: positive,
+        stemMouth: positive,
+      }),
+      buds: z.strictObject({ near: circle, west: circle, east: circle }),
+      budWater: positive,
+      dew: z.strictObject({ every: positive, grains: positive, most: positive, settles: range }),
+      roll: z.strictObject({
+        push: positive,
+        slipTenths: positive.max(9),
+        fastest: positive,
+        leanMost: positive,
+      }),
+      holes: z.strictObject({ count: range, r: positive, clear: count }),
+      store: z.strictObject({
+        start: count,
+        capacity: positive,
+        sunEvery: positive,
+        perStemGrain: count,
+      }),
+      curl: z.strictObject({ light: positive, beats: positive }),
+      shinesAt: positive,
+      /** Beats in one look between the two scales, and how many of them have to show something before it counts. */
+      sampling: z.strictObject({
+        beats: positive,
+        rain: positive,
+        light: positive,
+        drips: positive,
+        shine: positive,
+      }),
+      lessons: z
+        .array(
+          z.strictObject({ name: z.enum(['lean', 'holes', 'curl']), uses: z.array(z.enum(LEAF_MECHANICS)) }),
+        )
+        .min(1),
+    }),
     bank: z.strictObject({
       plots: positive,
       stormWaterUnits: positive,
@@ -318,7 +367,12 @@ export const tideFamilySchema = z
     if (Math.floor(rules.beatsPerTide / coast.cistern.handPumpEveryBeats) < coast.terraceWater) {
       fail('the hand pump cannot keep the terraces alive on its own');
     }
-    const { reef, sky } = rules;
+    const { reef, sky, leaf } = rules;
+    if (leaf.blade.stem >= leaf.blade.tip) fail('the leaf is back to front');
+    if (leaf.dew.most * leaf.dew.grains < leaf.budWater) fail('a bud could never be filled');
+    for (const needed of ['rain', 'light', 'drips', 'shine'] as const) {
+      if (leaf.sampling[needed] > leaf.sampling.beats) fail(`${needed} could never be noticed across scales`);
+    }
     if (sky.raft.lift <= sky.raft.sink) fail('a burning raft would still sink');
     if (sky.raft.start.y > sky.ceiling) fail('the raft starts above the sky');
     if (sky.ballast > sky.tank.capacity) fail('the tank could never hold enough to drop');

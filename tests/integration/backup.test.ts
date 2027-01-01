@@ -21,9 +21,9 @@ it('copies worlds while they are being played, and the copy opens to the same se
   const { seat } = store.open('coast');
   const { pair } = store.claim(seat) ?? { pair: '' };
   const state = store.load(pair);
-  const taken = { coast: [], reef: [], sky: [] };
+  const taken = { coast: [], reef: [], sky: [], leaf: [] };
   const step = stepLink(state, taken);
-  const outcomes = { coast: [], reef: [], sky: [] };
+  const outcomes = { coast: [], reef: [], sky: [], leaf: [] };
   store.saveBeat(pair, { beat: 0, state: step.state, intents: taken, outcomes, sent: [], settled: [] });
   expect(backup(live, copy)).toContain('1 shared world');
 

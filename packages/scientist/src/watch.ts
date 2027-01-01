@@ -1,5 +1,5 @@
 import { tideFamily } from '@holobiont/rules';
-import { BEDS, type CoastView, type ReefView, type SkyView } from '@holobiont/simulation';
+import { BEDS, type CoastView, type LeafView, type ReefView, type SkyView } from '@holobiont/simulation';
 
 /** The two places each keeper can see weather over, west then east. */
 export const PLACES = BEDS;
@@ -54,5 +54,17 @@ export function watchSky(state: SkyView): Sighting {
     seen: [warm.west > 0, warm.east > 0],
     sent: falling !== null || parted !== null,
     calm: !struck,
+  };
+}
+
+/** On a leaf the two kinds of weather are wet and bright, and what it sends is the shine of the drops lying on it. */
+export function watchLeaf(state: LeafView): Sighting {
+  const { rained, sunlit, drops, beat, tideBeat } = state;
+  return {
+    beat,
+    tideBeat,
+    seen: [rained > 0, sunlit > 0],
+    sent: drops.length >= tideFamily.leaf.shinesAt,
+    calm: true,
   };
 }

@@ -63,6 +63,30 @@
       "delayBeats": 3,
       "grainsPerBeat": 1,
       "expiryBeats": 8
+    },
+    "bank-rain": {
+      "unit": "water",
+      "delayBeats": 2,
+      "grainsPerBeat": 1,
+      "expiryBeats": 8
+    },
+    "bank-light": {
+      "unit": "light",
+      "delayBeats": 2,
+      "grainsPerBeat": 1,
+      "expiryBeats": 8
+    },
+    "leaf-drip": {
+      "unit": "water",
+      "delayBeats": 2,
+      "grainsPerBeat": 1,
+      "expiryBeats": 8
+    },
+    "leaf-glint": {
+      "unit": "light",
+      "delayBeats": 2,
+      "grainsPerBeat": 1,
+      "expiryBeats": 8
     }
   },
   "coast": {
@@ -673,6 +697,83 @@
       {
         "name": "ballast",
         "uses": ["east", "fuel", "thunder", "ballast"]
+      }
+    ]
+  },
+  "leaf": {
+    "beatsPerNight": 120,
+    "blade": {
+      "stem": 60,
+      "tip": 1160,
+      "widest": 360,
+      "narrowest": 30,
+      "stemMouth": 30
+    },
+    "buds": {
+      "near": {
+        "x": 0,
+        "y": 330,
+        "r": 60
+      },
+      "west": {
+        "x": -210,
+        "y": 520,
+        "r": 60
+      },
+      "east": {
+        "x": 200,
+        "y": 690,
+        "r": 60
+      }
+    },
+    "budWater": 4,
+    "dew": {
+      "every": 10,
+      "grains": 2,
+      "most": 4,
+      "settles": [820, 1040]
+    },
+    "roll": {
+      "push": 3,
+      "slipTenths": 8,
+      "fastest": 26,
+      "leanMost": 2
+    },
+    "holes": {
+      "count": [2, 3],
+      "r": 45,
+      "clear": 20
+    },
+    "store": {
+      "start": 6,
+      "capacity": 24,
+      "sunEvery": 12,
+      "perStemGrain": 2
+    },
+    "curl": {
+      "light": 6,
+      "beats": 20
+    },
+    "shinesAt": 4,
+    "sampling": {
+      "beats": 16,
+      "rain": 2,
+      "light": 4,
+      "drips": 2,
+      "shine": 8
+    },
+    "lessons": [
+      {
+        "name": "lean",
+        "uses": []
+      },
+      {
+        "name": "holes",
+        "uses": ["buds", "holes"]
+      },
+      {
+        "name": "curl",
+        "uses": ["buds", "holes", "curl"]
       }
     ]
   }

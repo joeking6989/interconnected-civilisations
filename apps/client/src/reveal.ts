@@ -19,6 +19,9 @@ const GAUGE: Record<Gauge, string> = {
   'east-light': 'light the east kelp could use',
   air: 'air on the reef',
   warmth: 'warmth in the stove',
+  oil: 'oil in the lamp',
+  buds: 'water in the buds',
+  sugar: 'light stored in the leaf',
 };
 
 function told({ route, place, beats, arrived, clock, sent, due }: Passage): string {
@@ -44,6 +47,14 @@ function told({ route, place, beats, arrived, clock, sent, due }: Passage): stri
       return `${when} The raft let some water go over the ${place} side. ${lost ? 'Nobody was there to receive it.' : `It fell on the coast ${later} later.`}`;
     case 'moonlight':
       return `${when} The clouds were drawn apart over the ${place} side. ${lost ? 'Nobody was there to receive it.' : `Moonlight reached the ${place} kelp ${later} later.`}`;
+    case 'bank-rain':
+      return `${when} Rain or storm wetted the bank for long enough to land as a drop on the leaf${lost ? ', but nobody was there' : ''}.`;
+    case 'bank-light':
+      return `${when} The lamp lingered on the west, and a little of it soaked into the leaf${lost ? ', but nobody was there' : ''}.`;
+    case 'leaf-drip':
+      return `${when} Water ran down the leaf's stem and dripped on the bank${lost ? ', but nobody was there' : ''}.`;
+    case 'leaf-glint':
+      return `${when} Drops lying on the leaf threw a glint back into the lamp${lost ? ', but nobody was there' : ''}.`;
     case 'river-silt': {
       const end = lost ? 'It settled nowhere.' : `It came down on the ${place} kelp ${later} later.`;
       return `${when} A storm washed ${seconds(beats)} of soil off the bare bank. ${end}`;

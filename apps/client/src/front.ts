@@ -8,9 +8,10 @@ const WORLDS: Record<Side, { title: string; note: string }> = {
   coast: { title: 'Keep the lighthouse', note: 'Guide the supply boats home through the fog' },
   reef: { title: 'Keep the reef', note: 'Push air down to the homes under the sea' },
   sky: { title: 'Keep the sky', note: 'Float from garden to garden on whatever wind there is' },
+  leaf: { title: 'Keep a leaf', note: 'Roll the dew to whoever lives on it' },
 };
 
-const NAMES: Record<Side, string> = { coast: 'lighthouse', reef: 'reef', sky: 'sky' };
+const NAMES: Record<Side, string> = { coast: 'lighthouse', reef: 'reef', sky: 'sky', leaf: 'leaf' };
 
 const TERMS =
   "Another person's game can change the light, sea and rain in yours, and yours can change theirs. You won't be told " +
@@ -49,6 +50,7 @@ export function openFrontDoor(game: Game): void {
         { ...WORLDS.coast, press: () => choose('coast') },
         { ...WORLDS.reef, press: () => choose('reef') },
         { ...WORLDS.sky, press: () => choose('sky') },
+        { ...WORLDS.leaf, press: () => choose('leaf') },
         {
           title: 'Try every side on this device',
           note: 'Swap between them and see what one does to another',
@@ -83,15 +85,11 @@ export function openFrontDoor(game: Game): void {
       const ready = (note: string) =>
         showMenu('Your world is ready. Send the invite now or later today, and start whenever you like.', [
           { title: 'Send the invite', note, press: () => void send(invite) },
-          ...(also
-            ? [
-                {
-                  title: 'Invite a third',
-                  note: `For the ${NAMES[also.side]}. You don't have to`,
-                  press: () => void send(also.invite),
-                },
-              ]
-            : []),
+          ...(also ?? []).map((place) => ({
+            title: `Invite somebody for the ${NAMES[place.side]}`,
+            note: "You don't have to",
+            press: () => void send(place.invite),
+          })),
           { title: 'Start playing', press: () => takeSeat(opened) },
         ]);
       ready('It works once and lasts a day');
@@ -100,6 +98,7 @@ export function openFrontDoor(game: Game): void {
       { title: 'Share my lighthouse', press: () => void share('coast') },
       { title: 'Share my reef', press: () => void share('reef') },
       { title: 'Share my sky', press: () => void share('sky') },
+      { title: 'Share my leaf', press: () => void share('leaf') },
       { title: 'Back', press: home },
     ]);
   }

@@ -3,7 +3,11 @@ import {
   stepLink,
   viewCoast,
   viewReef,
+  viewLeaf,
   viewSky,
+  type LeafAction,
+  type LeafEvent,
+  type LeafView,
   type Beginning,
   type CoastAction,
   type CoastEvent,
@@ -90,6 +94,7 @@ export interface Seats {
   readonly coast: Session<CoastView, CoastAction, CoastEvent>;
   readonly reef: Session<ReefView, ReefAction, ReefEvent>;
   readonly sky: Session<SkyView, SkyAction, SkyEvent>;
+  readonly leaf: Session<LeafView, LeafAction, LeafEvent>;
 }
 
 /** Every world on one device, for one visitor who switches seats. Always labelled as that, never as a partner. */
@@ -106,19 +111,21 @@ export class EverySeatHost implements Host {
     seats.coast.reset(viewCoast(this.link.coast));
     seats.reef.reset(viewReef(this.link.reef));
     seats.sky.reset(viewSky(this.link.sky));
+    seats.leaf.reset(viewLeaf(this.link.leaf));
   }
 
   advance(milliseconds: number): void {
-    const { coast, reef, sky } = this.seats;
-    if (coast.paused || reef.paused || sky.paused) return;
+    const { coast, reef, sky, leaf } = this.seats;
+    if (Object.values(this.seats).some(({ paused }) => paused)) return;
     const due = coast.tick(milliseconds);
-    reef.elapsed = sky.elapsed = coast.elapsed;
+    reef.elapsed = sky.elapsed = leaf.elapsed = coast.elapsed;
     if (!due) return;
     const named = <Action>(action: Action) => ({ ...action, id: String(this.sent++) });
     const taken = {
       coast: coast.take().map(named),
       reef: reef.take().map(named),
       sky: sky.take().map(named),
+      leaf: leaf.take().map(named),
     };
     this.inputs.push(taken);
     const step = stepLink(this.link, taken);
@@ -126,6 +133,7 @@ export class EverySeatHost implements Host {
     if (step.coast) coast.land(viewCoast(step.coast.state), step.coast.events, reasons(step.coast.outcomes));
     if (step.reef) reef.land(viewReef(step.reef.state), step.reef.events, reasons(step.reef.outcomes));
     if (step.sky) sky.land(viewSky(step.sky.state), step.sky.events, reasons(step.sky.outcomes));
+    if (step.leaf) leaf.land(viewLeaf(step.leaf.state), step.leaf.events, reasons(step.leaf.outcomes));
   }
 
   /** One visitor kept every side, so there is nobody else to ask. */

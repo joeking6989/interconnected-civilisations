@@ -10,6 +10,7 @@ import { Hud } from './hud';
 import { fill, sheet, text } from './page';
 import { ReefWorld } from './reef/world';
 import { revealPage } from './reveal';
+import { LeafWorld } from './leaf/world';
 import { SkyWorld } from './sky/world';
 import { Screen } from './scene/screen';
 import type { Action, Readout } from './readout';
@@ -21,12 +22,13 @@ import type { World } from './world';
 /** What to try from each seat when one visitor is playing them all. */
 const TRY = {
   coast:
-    'You keep all three. Hold the light on the dark water at either edge, then go to the reef and watch the kelp.',
+    'You keep them all. Hold the light on the dark water at either edge, then go to the reef and watch the kelp.',
   reef: 'Press below a tall vent and drag up into it. Hold it there, then go to the lighthouse and watch the sky.',
   sky: 'Drop water on one side, then go to the lighthouse. Or float over a side while the lamp there is cooling.',
+  leaf: 'Keep four drops on the leaf for a while, then go to the lighthouse and watch the lamp oil.',
 };
 
-const SEAT: Record<Side, string> = { coast: 'lighthouse', reef: 'reef', sky: 'sky' };
+const SEAT: Record<Side, string> = { coast: 'lighthouse', reef: 'reef', sky: 'sky', leaf: 'leaf' };
 
 /** Runs whichever world is on screen, and whatever is keeping its time. */
 export class Game implements Listener {
@@ -34,7 +36,7 @@ export class Game implements Listener {
   coach: Coach;
   private readonly screen: Screen;
   private readonly hud = new Hud();
-  private readonly worlds: { coast?: CoastWorld; reef?: ReefWorld; sky?: SkyWorld } = {};
+  private readonly worlds: { coast?: CoastWorld; reef?: ReefWorld; sky?: SkyWorld; leaf?: LeafWorld } = {};
   private host: Host | null = null;
   private sound: Sound | undefined;
   /** Lessons and cards belong to solo play. Shared time cannot stop for one reader. */
@@ -70,6 +72,9 @@ export class Game implements Listener {
   }
   private get sky(): SkyWorld {
     return (this.worlds.sky ??= new SkyWorld(this.seed));
+  }
+  private get leaf(): LeafWorld {
+    return (this.worlds.leaf ??= new LeafWorld(this.seed));
   }
 
   /** Opens something to read. A solo world waits while it is open. A shared one cannot. */
@@ -153,6 +158,7 @@ export class Game implements Listener {
       coast: this.coast.session,
       reef: this.reef.session,
       sky: this.sky.session,
+      leaf: this.leaf.session,
     });
     this.sit('coast');
   }
