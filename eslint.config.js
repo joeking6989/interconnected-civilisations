@@ -18,6 +18,22 @@ export default tseslint.config(
     },
   },
   {
+    files: ['examples/**'],
+    languageOptions: {
+      globals: Object.fromEntries(
+        [
+          'document',
+          'performance',
+          'requestAnimationFrame',
+          'innerWidth',
+          'devicePixelRatio',
+          'location',
+          'URLSearchParams',
+        ].map((name) => [name, 'readonly']),
+      ),
+    },
+  },
+  {
     files: ['scripts/**', 'tests/e2e/**'],
     languageOptions: {
       globals: Object.fromEntries(

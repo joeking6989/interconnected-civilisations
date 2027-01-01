@@ -2,6 +2,7 @@ import type { IncomingMessage, Server } from 'node:http';
 import { CLOSED, FROM_KEEPER, HELLO, MAX_MESSAGE_BYTES } from '@holobiont/protocol';
 import type { Guide } from '@holobiont/scientist';
 import { WebSocketServer, type RawData, type WebSocket } from 'ws';
+import type { Feeds } from './feeds';
 import { Limit } from './limit';
 import { Room, type Keeper } from './room';
 import type { Seat, Store } from './store';
@@ -25,13 +26,24 @@ function read(data: RawData): unknown {
 /** Seats keepers at `/api/play`. The seat token travels in the first message, never in an address. */
 export class Play {
   private readonly rooms = new Map<string, Room>();
-  private readonly sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
+  private readonly sockets = new WebSocketServer({
+    noServer: true,
+    maxPayload: MAX_MESSAGE_BYTES,
+    // One beat looks a lot like the last, so remembering a little of it makes each one several times smaller to send.
+    perMessageDeflate: {
+      threshold: 256,
+      clientNoContextTakeover: true,
+      serverMaxWindowBits: 13,
+      zlibDeflateOptions: { level: 3, memLevel: 6 },
+    },
+  });
 
   constructor(
     private readonly store: Store,
     private readonly beatMs: number,
     private readonly mostSockets: number,
     private readonly guide: () => Guide,
+    private readonly feeds: Feeds,
   ) {}
 
   attach(server: Server): void {
@@ -45,7 +57,8 @@ export class Play {
 
   private greet(socket: WebSocket): void {
     const late = setTimeout(() => socket.close(CLOSED.refused, 'no hello'), HELLO_WITHIN_MS);
-    socket.on('error', () => socket.terminate());
+    // A message that breaks the rules already closes the socket with the reason, and says so here as well.
+    socket.on('error', () => {});
     socket.once('close', () => clearTimeout(late));
     socket.once('message', (data) => {
       clearTimeout(late);
@@ -59,7 +72,7 @@ export class Play {
   private sit(socket: WebSocket, { pair, side }: Seat): void {
     let room = this.rooms.get(pair);
     if (!room) {
-      room = new Room(pair, this.store, this.beatMs, this.guide, () => this.rooms.delete(pair));
+      room = new Room(pair, this.store, this.beatMs, this.guide, () => this.rooms.delete(pair), this.feeds);
       this.rooms.set(pair, room);
     }
     const here = room;

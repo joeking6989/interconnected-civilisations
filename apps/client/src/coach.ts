@@ -1,3 +1,4 @@
+import { focusWorld } from './page';
 import type { Guide } from './scene/guide';
 import type { WorldEvent } from './session';
 import type { World } from './world';
@@ -9,7 +10,12 @@ export interface Card {
   readonly button: string;
 }
 
-const GRADUATED = { coast: 'holobiont.graduated', reef: 'holobiont.graduated.reef' };
+const GRADUATED = {
+  coast: 'holobiont.graduated',
+  reef: 'holobiont.graduated.reef',
+  leaf: 'holobiont.graduated.leaf',
+  sky: 'holobiont.graduated.sky',
+};
 
 /** Remembers on this device that a world's lessons are done. Private windows may refuse, which is fine. */
 export function hasGraduated(side: World['side']): boolean {
@@ -56,6 +62,7 @@ export class Coach {
   /** Puts the card away without doing what its button does. */
   dismiss(): void {
     root.classList.remove('on');
+    if (root.contains(document.activeElement)) focusWorld();
     root.inert = true;
     this.waitingForTouch = false;
     this.world.session.paused = false;
@@ -66,6 +73,20 @@ export class Coach {
     solo.begin(lessons);
     if (lessons) this.teach();
     else this.show(script.fullTides(), () => {});
+  }
+
+  /** The first thing a new keeper reads. */
+  welcome(season: number): void {
+    const card = {
+      small: `Season ${season}`,
+      title: 'A new keeper',
+      lines: [
+        'The waters are not the ones you knew, and nobody in town has met you.',
+        'The last keeper left you one thing at most. The rules have not changed. What you make of them can.',
+      ],
+      button: 'Start night 1',
+    };
+    this.show(card, () => {});
   }
 
   /** Called every frame, so the first lesson can wait for a finger. */

@@ -9,7 +9,18 @@ export type Ledger = Record<UnitName, Record<string, number>>;
 const isOutside = (account: string) => account.startsWith('~');
 
 export function createLedger(): Ledger {
-  return { light: {}, water: {}, heat: {}, oxygen: {}, soil: {}, cargo: {}, timber: {} };
+  return {
+    light: {},
+    water: {},
+    heat: {},
+    oxygen: {},
+    soil: {},
+    cargo: {},
+    timber: {},
+    food: {},
+    fish: {},
+    herbs: {},
+  };
 }
 
 export function balance(ledger: Ledger, unit: UnitName, account: string): number {

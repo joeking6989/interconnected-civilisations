@@ -1,4 +1,5 @@
 import * as fc from 'fast-check';
+import { townOrder } from '../support/town-orders';
 import { describe, expect, it } from 'vitest';
 import { tideFamily, type Point } from '@holobiont/rules';
 import {
@@ -33,6 +34,7 @@ const intent: fc.Arbitrary<ReefIntent> = fc.oneof(
     }),
   },
   { weight: 1, arbitrary: fc.record({ id, kind: fc.constant('send-diver' as const) }) },
+  { weight: 1, arbitrary: townOrder(id) },
 );
 const light = fc.record({ west: fc.integer({ min: 0, max: 2 }), east: fc.integer({ min: 0, max: 2 }) });
 const script = fc.array(fc.tuple(fc.array(intent, { maxLength: 3 }), light), {

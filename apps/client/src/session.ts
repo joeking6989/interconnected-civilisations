@@ -6,6 +6,7 @@ export interface WorldState {
   readonly tideBeat: number;
   readonly lesson: number | null;
   readonly nights: number;
+  readonly season: number;
 }
 export interface WorldEvent {
   readonly kind: string;

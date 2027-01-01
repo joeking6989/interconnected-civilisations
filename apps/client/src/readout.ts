@@ -2,6 +2,8 @@
 export interface Readout {
   readonly title: string;
   readonly untimed: boolean;
+  /** Beats in a night, for a world whose nights are not the usual length. */
+  readonly beats?: number;
   readonly goals: readonly Goal[];
   readonly gauges: readonly Gauge[];
   readonly actions: readonly Action[];
@@ -43,6 +45,13 @@ export interface Tag {
 
 /** The clock and heading every world shows the same way. */
 export const heading = (
-  { lesson, nights }: { readonly lesson: number | null; readonly nights: number },
+  {
+    lesson,
+    nights,
+    season,
+  }: { readonly lesson: number | null; readonly nights: number; readonly season: number },
   lessons: number,
-) => (lesson === null ? `Night ${nights + 1}` : `Lesson ${lesson + 1} of ${lessons}`);
+) => {
+  if (lesson !== null) return `Lesson ${lesson + 1} of ${lessons}`;
+  return season === 1 ? `Night ${nights + 1}` : `Season ${season}, night ${nights + 1}`;
+};

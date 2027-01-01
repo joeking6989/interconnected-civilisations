@@ -14,6 +14,7 @@ import {
 import type { Card } from '../coach';
 import type { Goal } from '../readout';
 import type { Guide } from '../scene/guide';
+import { townStory } from '../town';
 import type { Script } from '../world';
 import type { CoastSession } from './session';
 
@@ -175,6 +176,7 @@ function reportCard(state: CoastView): Card {
       missed.length === 0
         ? 'The town is fed and the crops are watered.'
         : 'Repairs take 1 timber each. The scout can fetch more from the wreck.',
+      ...townStory('coast', state.lastTown),
       `The rocks have shifted with the tide. ${tideFamily.tides[state.tideName].clue}`,
     ],
     button: `Start night ${state.nights + 1}`,

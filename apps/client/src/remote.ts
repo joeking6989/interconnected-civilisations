@@ -1,9 +1,9 @@
 import type { Reveal } from '@holobiont/reveal';
 import { readGuide, type Guide } from '@holobiont/scientist';
-import type { FromKeeper, GuideReply, SeatReply, ToKeeper } from '@holobiont/protocol';
+import type { FromKeeper, GuideReply, RegionsReply, SeatReply, ToKeeper } from '@holobiont/protocol';
 import { CLOSED } from '@holobiont/protocol/codes';
 import { tideFamily } from '@holobiont/rules';
-import type { Side } from '@holobiont/simulation';
+import { SIDES, type Legacy, type Side } from '@holobiont/simulation';
 import type { Host } from './host';
 import type { Notebook, RemoteAgent } from './notebook';
 import type { Session, WorldEvent, WorldState } from './session';
@@ -20,7 +20,7 @@ export type Seat = Pick<SeatReply, 'seat' | 'side'>;
 export function savedSeat(): Seat | null {
   try {
     const { seat, side } = JSON.parse(localStorage.getItem(KEY) ?? 'null') ?? {};
-    return typeof seat === 'string' && (side === 'coast' || side === 'reef') ? { seat, side } : null;
+    return typeof seat === 'string' && SIDES.includes(side) ? { seat, side } : null;
   } catch {
     return null;
   }
@@ -55,6 +55,12 @@ export async function currentGuide(): Promise<Guide | null> {
   }
 }
 
+/** What the worlds without any people in them are doing, and roughly how many others there are. */
+export async function readRegions(): Promise<RegionsReply | null> {
+  const reply = await fetch('api/regions', { headers: { accept: 'application/json' } }).catch(() => null);
+  return reply?.ok ? ((await reply.json()) as RegionsReply) : null;
+}
+
 async function ask(path: string, body: object): Promise<SeatReply | null> {
   const headers = { 'Content-Type': 'application/json' };
   const reply = await fetch(path, { method: 'POST', headers, body: JSON.stringify(body) }).catch(() => null);
@@ -64,12 +70,16 @@ async function ask(path: string, body: object): Promise<SeatReply | null> {
   return seat;
 }
 export const openPair = (side: Side) => ask('api/pairs', { side, consent: true });
+/** Opens a world beside one that a machine keeps. */
+export const openBeside = (side: Side) => ask('api/pairs', { side, consent: true, beside: 'machine' });
 export const joinPair = (invite: string) => ask('api/join', { invite, consent: true });
 
 type Deed = Extract<FromKeeper, { type: 'deed' }>;
 
 /** What can go wrong, or right, with a connection. */
 export interface Line {
+  /** Some other world here is kept by a machine. Said every time, before anything else happens. */
+  beside(machines: readonly Side[]): void;
   /** The server moved on while this keeper was out of reach. */
   resumed(missed: number): void;
   lost(): void;
@@ -77,6 +87,12 @@ export interface Line {
   left(): void;
   /** This keeper has asked for the reveal. The other has not, or not yet. */
   asked(): void;
+  /** The code for another game to feel this world's weather, or null now that it can't. */
+  feed(code: string | null): void;
+  /** This keeper has asked for another season. */
+  waiting(): void;
+  /** Both asked for one, and it is starting. */
+  renewed(): void;
   /** Both keepers asked, so both are shown everything. */
   revealed(reveal: Reveal): void;
   /** There is no point trying again. */
@@ -92,6 +108,8 @@ export class RemoteHost implements Host {
   private quiet = 0;
   private shown = 'null';
   private stopped = false;
+  /** Another game was given a code on this visit. */
+  feeding = false;
   /** This keeper's scientist, which runs beside their world on the server. */
   private readonly agent: RemoteAgent = {
     report: null,
@@ -136,6 +154,7 @@ export class RemoteHost implements Host {
       }
       if (code === CLOSED.replaced) return this.finish('elsewhere');
       if (document.hidden) return;
+      if (code === CLOSED.renewed) return this.connect();
       if (this.tries === 0) this.line.lost();
       this.retry = window.setTimeout(() => this.connect(), RETRY_MS[Math.min(this.tries++, 4)]);
     };
@@ -150,9 +169,12 @@ export class RemoteHost implements Host {
     const { session } = this;
     switch (message.type) {
       case 'welcome': {
+        if (message.machines.length > 0) this.line.beside(message.machines);
         const missed = this.beat < 0 ? 0 : message.beat - this.beat;
-        if (this.beat < 0 || missed > 0) session.reset(message.world as WorldState);
-        if (this.tries > 0 || missed > 0) this.line.resumed(missed);
+        // A lower beat means the seat now opens a newer pair of worlds.
+        if (this.beat < 0 || missed !== 0) session.reset(message.world as WorldState);
+        if (missed < 0) this.line.renewed();
+        else if (this.tries > 0 || missed > 0) this.line.resumed(missed);
         this.tries = 0;
         this.beat = message.beat;
         this.shown = 'null';
@@ -176,6 +198,15 @@ export class RemoteHost implements Host {
         return this.notebook.refresh();
       case 'asked':
         return this.line.asked();
+      case 'feed':
+        this.feeding = message.code !== null;
+        return this.line.feed(message.code);
+      case 'waiting':
+        return this.line.waiting();
+      case 'renewed':
+        this.beat = -1;
+        this.waiting.clear();
+        return this.line.renewed();
       case 'revealed':
         return this.line.revealed(message.reveal);
       case 'left':
@@ -215,6 +246,20 @@ export class RemoteHost implements Host {
   /** Asks to be shown what passed. It happens only if the other keeper asks too. */
   askForReveal(): void {
     this.send({ type: 'reveal' });
+  }
+
+  /** Lets another game feel what this world sends out, or stops it. */
+  setFeed(on: boolean): void {
+    this.send({ type: 'feed', on });
+  }
+
+  /** Asks for another season with the same keeper, once the reveal is done. */
+  askForAnother(legacy: Legacy | null): void {
+    if (legacy?.kind === 'craft') {
+      const { kind, hand, job } = legacy;
+      return this.send({ type: 'again', legacy: { kind, hand, job } } as FromKeeper);
+    }
+    this.send({ type: 'again', legacy: legacy && { kind: 'tool' } });
   }
 
   stop(): void {

@@ -15,6 +15,7 @@ import { watchCoast } from '@holobiont/scientist';
 import type { Cue } from '../audio';
 import { Notebook } from '../notebook';
 import { SoloHost } from '../host';
+import { TOWN_REFUSED, type TownDesk } from '../town';
 import { heading, type Action, type Gauge, type Readout, type Tag } from '../readout';
 import type { Guide } from '../scene/guide';
 import { toWorld } from '../scene/kit';
@@ -28,6 +29,7 @@ const law = tideFamily.coast;
 const seconds = (beats: number) => (beats * tideFamily.beatMs) / 1000;
 
 const REFUSED: Partial<Record<Refusal, string>> = {
+  ...TOWN_REFUSED,
   'not-enough-water': 'Not enough water in the barrel yet. It refills slowly.',
   'terraces-full': 'The farm has had its water tonight.',
   'lens-clean': 'The lens is already clean.',
@@ -56,6 +58,13 @@ export class CoastWorld implements World {
     this.session.witness = (state) => {
       if (state.lesson === null) this.notebook.observe(watchCoast(state));
     };
+  }
+
+  get desk(): TownDesk | null {
+    const { session, side } = this;
+    const { lesson, town, ledger } = session.state;
+    if (lesson !== null) return null;
+    return { side, town, ledger, order: (action) => session.queue(action) };
   }
 
   draw(guide: Guide | null, milliseconds: number): void {

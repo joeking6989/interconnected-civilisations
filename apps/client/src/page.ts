@@ -16,11 +16,17 @@ export function push(words: string, press: () => void): HTMLButtonElement {
   return button;
 }
 
+/** Puts the keyboard back on the world, where the arrow keys and the space bar play it. */
+export const focusWorld = (): void => document.getElementById('sea')?.focus({ preventScroll: true });
+
 /** Fills the sheet and puts its one way out at the bottom. */
 export function fill(label: string, body: readonly Node[], close: () => void): void {
   const done = push('Close', close);
   done.className = 'done';
   sheet.setAttribute('aria-label', label);
   sheet.replaceChildren(text('h2', label), ...body, done);
+  const opening = sheet.hidden;
   sheet.hidden = false;
+  // Only when it opens. Drawing it again must not take the focus away from whatever is being used.
+  if (opening) done.focus({ preventScroll: true });
 }

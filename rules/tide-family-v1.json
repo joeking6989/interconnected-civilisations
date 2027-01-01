@@ -12,7 +12,10 @@
     "oxygen": "Air for homes and divers. Kelp makes one grain from one usable grain of light.",
     "soil": "River bank, loose silt and trapped sediment. A storm moves at most one grain a beat.",
     "cargo": "Whole crates.",
-    "timber": "Whole planks."
+    "timber": "Whole planks.",
+    "food": "Whole meals in the larder.",
+    "fish": "Whole fish on the grounds near town. They breed there.",
+    "herbs": "Bundles of healing herbs."
   },
   "routes": {
     "surface-light": {
@@ -34,6 +37,54 @@
     "river-silt": {
       "unit": "soil",
       "delayBeats": 8,
+      "grainsPerBeat": 1,
+      "expiryBeats": 8
+    },
+    "lamp-warmth": {
+      "unit": "heat",
+      "delayBeats": 5,
+      "grainsPerBeat": 1,
+      "expiryBeats": 8
+    },
+    "vent-warmth": {
+      "unit": "heat",
+      "delayBeats": 7,
+      "grainsPerBeat": 1,
+      "expiryBeats": 8
+    },
+    "cloud-rain": {
+      "unit": "water",
+      "delayBeats": 5,
+      "grainsPerBeat": 1,
+      "expiryBeats": 8
+    },
+    "moonlight": {
+      "unit": "light",
+      "delayBeats": 3,
+      "grainsPerBeat": 1,
+      "expiryBeats": 8
+    },
+    "bank-rain": {
+      "unit": "water",
+      "delayBeats": 2,
+      "grainsPerBeat": 1,
+      "expiryBeats": 8
+    },
+    "bank-light": {
+      "unit": "light",
+      "delayBeats": 2,
+      "grainsPerBeat": 1,
+      "expiryBeats": 8
+    },
+    "leaf-drip": {
+      "unit": "water",
+      "delayBeats": 2,
+      "grainsPerBeat": 1,
+      "expiryBeats": 8
+    },
+    "leaf-glint": {
+      "unit": "light",
+      "delayBeats": 2,
       "grainsPerBeat": 1,
       "expiryBeats": 8
     }
@@ -515,5 +566,215 @@
         }
       ]
     }
+  },
+  "town": {
+    "seasonNights": 6,
+    "handsMost": 6,
+    "skillTides": 2,
+    "hurtNights": 3,
+    "lostNights": 3,
+    "larder": {
+      "start": 8,
+      "capacity": 16
+    },
+    "fish": {
+      "start": 30,
+      "capacity": 40,
+      "line": 2,
+      "net": 5,
+      "netWaste": 3,
+      "parents": 10,
+      "strays": 2,
+      "thin": 12
+    },
+    "garden": {
+      "coast": 3,
+      "reefPlain": 1,
+      "reefFed": 3,
+      "reefSoil": 4
+    },
+    "tool": {
+      "timber": 2,
+      "nights": 2,
+      "uses": 6,
+      "winchLight": 4,
+      "winchBeats": 3,
+      "screenHeat": 16
+    },
+    "boat": {
+      "everyNights": 2,
+      "wake": 2
+    },
+    "wearyLight": 5,
+    "wearyHeat": 8
+  },
+  "sky": {
+    "ceiling": 1200,
+    "edge": 420,
+    "layers": 4,
+    "wind": [7, 11],
+    "raft": {
+      "start": {
+        "x": 0,
+        "y": 120
+      },
+      "lift": 3,
+      "sink": 1,
+      "riseMost": 18,
+      "sinkMost": 14
+    },
+    "gardens": {
+      "west": {
+        "x": -280,
+        "y": 480,
+        "r": 95
+      },
+      "east": {
+        "x": 280,
+        "y": 700,
+        "r": 95
+      },
+      "high": {
+        "x": 0,
+        "y": 1060,
+        "r": 95
+      }
+    },
+    "gardenWater": 8,
+    "tank": {
+      "capacity": 16,
+      "perBeat": 2,
+      "cloudTop": 160
+    },
+    "store": {
+      "start": 90,
+      "capacity": 160,
+      "perTide": 60
+    },
+    "wood": {
+      "west": 12,
+      "east": 12,
+      "high": 24
+    },
+    "warmAir": {
+      "from": 120,
+      "to": 420,
+      "top": 760,
+      "lift": 2,
+      "spells": [2, 4],
+      "beatsEach": [2, 4]
+    },
+    "thunder": {
+      "y": 880,
+      "r": 110,
+      "reach": [180, 300],
+      "spills": 2
+    },
+    "ballast": 4,
+    "part": {
+      "heat": 12,
+      "beats": 24,
+      "moonEvery": 3
+    },
+    "catchOneIn": 2,
+    "lessons": [
+      {
+        "name": "rise",
+        "uses": []
+      },
+      {
+        "name": "winds",
+        "uses": ["east"]
+      },
+      {
+        "name": "fuel",
+        "uses": ["east", "fuel"]
+      },
+      {
+        "name": "thunder",
+        "uses": ["east", "fuel", "thunder"]
+      },
+      {
+        "name": "ballast",
+        "uses": ["east", "fuel", "thunder", "ballast"]
+      }
+    ]
+  },
+  "leaf": {
+    "beatsPerNight": 120,
+    "blade": {
+      "stem": 60,
+      "tip": 1160,
+      "widest": 360,
+      "narrowest": 30,
+      "stemMouth": 30
+    },
+    "buds": {
+      "near": {
+        "x": 0,
+        "y": 330,
+        "r": 60
+      },
+      "west": {
+        "x": -210,
+        "y": 520,
+        "r": 60
+      },
+      "east": {
+        "x": 200,
+        "y": 690,
+        "r": 60
+      }
+    },
+    "budWater": 4,
+    "dew": {
+      "every": 10,
+      "grains": 2,
+      "most": 4,
+      "settles": [820, 1040]
+    },
+    "roll": {
+      "push": 3,
+      "slipTenths": 8,
+      "fastest": 26,
+      "leanMost": 2
+    },
+    "holes": {
+      "count": [2, 3],
+      "r": 45,
+      "clear": 20
+    },
+    "store": {
+      "start": 6,
+      "capacity": 24,
+      "sunEvery": 12,
+      "perStemGrain": 2
+    },
+    "curl": {
+      "light": 6,
+      "beats": 20
+    },
+    "shinesAt": 4,
+    "sampling": {
+      "beats": 16,
+      "rain": 2,
+      "light": 4,
+      "drips": 2,
+      "shine": 8
+    },
+    "lessons": [
+      {
+        "name": "lean",
+        "uses": []
+      },
+      {
+        "name": "holes",
+        "uses": ["buds", "holes"]
+      },
+      {
+        "name": "curl",
+        "uses": ["buds", "holes", "curl"]
+      }
+    ]
   }
 }

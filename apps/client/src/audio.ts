@@ -1,3 +1,4 @@
+import { calm } from './scene/screen';
 import type { Ambience } from './world';
 
 export type Cue = 'arrival' | 'knock' | 'relief' | 'bell' | 'pop';
@@ -10,6 +11,13 @@ const CUES: Record<Cue, readonly [number, number, number]> = {
   bell: [330, 2.6, 0.2],
   pop: [920, 0.18, 0.09],
 };
+
+/** Milliseconds of buzz for the moments a keeper's hands should feel. Phones without it simply ignore this. */
+const TOUCH: Partial<Record<Cue, number | number[]>> = { knock: [35, 40, 35], arrival: 25, relief: 15 };
+
+export function feel(cue: Cue): void {
+  if (!calm.matches) navigator.vibrate?.(TOUCH[cue] ?? 0);
+}
 
 /**
  * Sea, rain, lamp, pump and bell, all synthesised. Every sound follows something the simulation says is true. Nothing

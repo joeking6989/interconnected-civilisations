@@ -5,7 +5,7 @@ import { COLOUR, glow, mesh, solid, toWorld } from '../scene/kit';
 
 const WAKE = 22;
 const PAINT: Record<BoatName, number> = { skiff: 0x2f6f73, ferry: COLOUR.enamelRed };
-const SIZE: Record<BoatName, number> = { skiff: 1.12, ferry: 1.42 };
+const SIZE: Record<BoatName, number> = { skiff: 1.3, ferry: 1.62 };
 
 function hull(length: number, beam: number): THREE.BufferGeometry {
   const deck = new THREE.Shape();
@@ -106,7 +106,10 @@ export class BoatView {
     const from = before.boats[this.name];
     const boat = now.boats[this.name];
     const jumped = before.tide !== now.tide;
-    this.group.visible = boat.status !== 'waiting' && !(boat.status === 'moored' && jumped);
+    // A holed ferry waits at her buoy, low in the water, where everyone can see why she isn't coming.
+    const holed = this.name === 'ferry' && now.holed;
+    const waiting = boat.status === 'waiting' && !holed;
+    this.group.visible = !waiting && !(boat.status === 'moored' && jumped);
     const place = toWorld(jumped ? boat : from).lerp(toWorld(boat), phase);
 
     if (boat.status === 'moored') {
@@ -125,11 +128,11 @@ export class BoatView {
     this.group.rotation.y += turn * (1 - Math.exp(-delta * 2.6));
 
     const aground = boat.status === 'grounded';
-    this.tilt += ((aground ? 0.42 : 0) - this.tilt) * (1 - Math.exp(-delta * 5));
+    this.tilt += ((aground ? 0.42 : holed ? 0.2 : 0) - this.tilt) * (1 - Math.exp(-delta * 5));
     const freeing = aground ? (boat.freed / 6) * Math.sin(time * 16) * 0.05 : 0;
     this.body.rotation.z = this.tilt + freeing + Math.sin(time * 1.3 + this.name.length) * 0.05 - turn * 0.18;
     this.body.rotation.x = Math.sin(time * 1.7) * 0.045;
-    this.body.position.y = -0.18 + Math.sin(time * 1.5 + this.name.length) * 0.09;
+    this.body.position.y = (holed ? -0.5 : -0.18) + Math.sin(time * 1.5 + this.name.length) * 0.09;
 
     this.crates.forEach((crate, i) => (crate.visible = i < balance(now.ledger, 'cargo', this.name)));
     this.canvas.emissiveIntensity = lit * 0.55;

@@ -69,9 +69,10 @@ export class Hud {
   update(state: WorldState, readout: Readout, labels: boolean): void {
     if (performance.now() > this.sayUntil) this.line.classList.remove('on');
     write(element('tide-name'), readout.title);
-    const left = Math.ceil(((tideFamily.beatsPerTide - state.tideBeat) * tideFamily.beatMs) / 1000);
+    const night = readout.beats ?? tideFamily.beatsPerTide;
+    const left = Math.ceil(((night - state.tideBeat) * tideFamily.beatMs) / 1000);
     write(element('tide-left'), `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
-    element('tide-fill').style.transform = `scaleX(${1 - state.tideBeat / tideFamily.beatsPerTide})`;
+    element('tide-fill').style.transform = `scaleX(${1 - state.tideBeat / night})`;
     element('tide').classList.toggle('untimed', readout.untimed);
     this.showGoals(readout.goals);
     this.showGauges(readout.gauges);

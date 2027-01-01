@@ -9,6 +9,12 @@ export const REEF_MECHANICS = ['hall', 'silt', 'warmth', 'reserve', 'dive', 'tra
 /** Parts of the coast that can be held back until the player has been taught them. */
 export const MECHANICS = ['farm', 'heat', 'oil', 'ferry', 'scout', 'salt', 'bank'] as const;
 
+/** Parts of the sky that can be held back until the player has been taught them. */
+export const SKY_MECHANICS = ['east', 'fuel', 'thunder', 'ballast', 'high', 'clouds'] as const;
+
+/** Parts of the leaf that can be held back until the player has been taught them. */
+export const LEAF_MECHANICS = ['buds', 'holes', 'curl'] as const;
+
 const count = z.number().int().nonnegative();
 const positive = z.number().int().positive();
 const coordinate = z.number().int().min(-2000).max(2000);
@@ -26,13 +32,14 @@ const route = <U extends 'light' | 'water'>(unit: U) =>
     expiryBeats: positive.max(60),
   });
 
-/** Something the weather carries because of how the land was left. Nobody holds it open, so it has no rhythm. */
-const carried = z.strictObject({
-  unit: z.literal('soil'),
-  delayBeats: positive.max(60),
-  grainsPerBeat: z.literal(1),
-  expiryBeats: positive.max(60),
-});
+/** Something the weather carries because of what was done or left undone. Nobody holds it open, so it has no rhythm. */
+const carried = <U extends 'soil' | 'heat' | 'water' | 'light'>(unit: U) =>
+  z.strictObject({
+    unit: z.literal(unit),
+    delayBeats: positive.max(60),
+    grainsPerBeat: z.literal(1),
+    expiryBeats: positive.max(60),
+  });
 
 const beamMode = z.strictObject({ reach: positive, sight: positive, heatPerBeat: positive });
 
@@ -69,11 +76,57 @@ export const tideFamilySchema = z
       soil: z.string().min(1),
       cargo: z.string().min(1),
       timber: z.string().min(1),
+      food: z.string().min(1),
+      fish: z.string().min(1),
+      herbs: z.string().min(1),
     }),
     routes: z.strictObject({
       'surface-light': route('light'),
       'reef-rain': route('water'),
-      'river-silt': carried,
+      'river-silt': carried('soil'),
+      'lamp-warmth': carried('heat'),
+      'vent-warmth': carried('heat'),
+      'cloud-rain': carried('water'),
+      moonlight: carried('light'),
+      'bank-rain': carried('water'),
+      'bank-light': carried('light'),
+      'leaf-drip': carried('water'),
+      'leaf-glint': carried('light'),
+    }),
+    /** Who lives in each town, and the slow loops that feed and mend it. The same law holds above and below. */
+    town: z.strictObject({
+      /** Nights before a keeper may hand their world on. */
+      seasonNights: positive,
+      handsMost: positive.max(6),
+      skillTides: positive.max(3),
+      hurtNights: positive,
+      lostNights: positive,
+      larder: z.strictObject({ start: count, capacity: positive }),
+      fish: z.strictObject({
+        start: positive,
+        capacity: positive,
+        line: positive,
+        net: positive,
+        netWaste: count,
+        /** Fish it takes to raise one young a night. */
+        parents: positive,
+        /** How many wander in when none are left, so no mistake is ever permanent. */
+        strays: positive,
+        thin: positive,
+      }),
+      garden: z.strictObject({ coast: count, reefPlain: count, reefFed: count, reefSoil: positive }),
+      tool: z.strictObject({
+        timber: positive,
+        nights: positive,
+        uses: positive,
+        winchLight: positive,
+        winchBeats: positive,
+        screenHeat: positive,
+      }),
+      boat: z.strictObject({ everyNights: positive, wake: count }),
+      /** What each person too weary to work costs the lamp, and the spring. */
+      wearyLight: count,
+      wearyHeat: count,
     }),
     coast: z.strictObject({
       lighthouse: point,
@@ -187,6 +240,88 @@ export const tideFamilySchema = z
         )
         .min(1),
     }),
+    sky: z.strictObject({
+      ceiling: positive,
+      edge: positive,
+      layers: positive,
+      wind: range,
+      raft: z.strictObject({
+        start: point,
+        lift: positive,
+        sink: positive,
+        riseMost: positive,
+        sinkMost: positive,
+      }),
+      gardens: z.strictObject({ west: circle, east: circle, high: circle }),
+      gardenWater: positive,
+      tank: z.strictObject({ capacity: positive, perBeat: positive, cloudTop: positive }),
+      store: z.strictObject({ start: count, capacity: positive, perTide: positive }),
+      /** Wood each garden gives back after a good night. */
+      wood: z.strictObject({ west: count, east: count, high: count }),
+      warmAir: z.strictObject({
+        from: count,
+        to: positive,
+        top: positive,
+        lift: positive,
+        spells: range,
+        beatsEach: range,
+      }),
+      thunder: z.strictObject({ y: coordinate, r: positive, reach: range, spills: positive }),
+      ballast: positive,
+      part: z.strictObject({ heat: positive, beats: positive, moonEvery: positive }),
+      /** Of every this many grains of warm water rising under the raft, one is caught and never falls as rain. */
+      catchOneIn: positive,
+      lessons: z
+        .array(
+          z.strictObject({
+            name: z.enum(['rise', 'winds', 'fuel', 'thunder', 'ballast']),
+            uses: z.array(z.enum(SKY_MECHANICS)),
+          }),
+        )
+        .min(1),
+    }),
+    /** A world on one willow leaf. Its nights are shorter, and it meets the coast only in averages. */
+    leaf: z.strictObject({
+      beatsPerNight: positive,
+      blade: z.strictObject({
+        stem: positive,
+        tip: positive,
+        widest: positive,
+        narrowest: positive,
+        stemMouth: positive,
+      }),
+      buds: z.strictObject({ near: circle, west: circle, east: circle }),
+      budWater: positive,
+      dew: z.strictObject({ every: positive, grains: positive, most: positive, settles: range }),
+      roll: z.strictObject({
+        push: positive,
+        slipTenths: positive.max(9),
+        fastest: positive,
+        leanMost: positive,
+      }),
+      holes: z.strictObject({ count: range, r: positive, clear: count }),
+      store: z.strictObject({
+        start: count,
+        capacity: positive,
+        sunEvery: positive,
+        perStemGrain: count,
+      }),
+      curl: z.strictObject({ light: positive, beats: positive }),
+      shinesAt: positive,
+      /** Beats in one look between the two scales, and how many of them have to show something before it counts. */
+      sampling: z.strictObject({
+        beats: positive,
+        rain: positive,
+        light: positive,
+        drips: positive,
+        shine: positive,
+      }),
+      lessons: z
+        .array(
+          z.strictObject({ name: z.enum(['lean', 'holes', 'curl']), uses: z.array(z.enum(LEAF_MECHANICS)) }),
+        )
+        .min(1),
+    }),
     bank: z.strictObject({
       plots: positive,
       stormWaterUnits: positive,
@@ -232,7 +367,16 @@ export const tideFamilySchema = z
     if (Math.floor(rules.beatsPerTide / coast.cistern.handPumpEveryBeats) < coast.terraceWater) {
       fail('the hand pump cannot keep the terraces alive on its own');
     }
-    const { reef } = rules;
+    const { reef, sky, leaf } = rules;
+    if (leaf.blade.stem >= leaf.blade.tip) fail('the leaf is back to front');
+    if (leaf.dew.most * leaf.dew.grains < leaf.budWater) fail('a bud could never be filled');
+    for (const needed of ['rain', 'light', 'drips', 'shine'] as const) {
+      if (leaf.sampling[needed] > leaf.sampling.beats) fail(`${needed} could never be noticed across scales`);
+    }
+    if (sky.raft.lift <= sky.raft.sink) fail('a burning raft would still sink');
+    if (sky.raft.start.y > sky.ceiling) fail('the raft starts above the sky');
+    if (sky.ballast > sky.tank.capacity) fail('the tank could never hold enough to drop');
+    if (sky.catchOneIn < 2) fail('the sky could take all of the rain');
     const { current, spring } = reef;
     if (reef.naturalLightUnitsPerBed * rules.grainsPerUnit > reef.lightFallsWithinBeats) {
       fail('a bed cannot receive that much light one grain at a time');

@@ -48,6 +48,24 @@ button:focus-visible {
   -webkit-user-select: none;
   cursor: crosshair;
 }
+#sea:focus-visible {
+  outline: 3px solid var(--brass);
+  outline-offset: -3px;
+}
+#marker {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 34px;
+  height: 34px;
+  border: 3px solid var(--enamel);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--ink);
+  pointer-events: none;
+}
+#marker.down {
+  background: #e0ad5899;
+}
 #labels {
   position: fixed;
   inset: 0;
@@ -69,7 +87,11 @@ button:focus-visible {
   transition: opacity 0.6s;
   pointer-events: none;
 }
+:is(#top, #panel) {
+  visibility: hidden;
+}
 .playing :is(#top, #panel) {
+  visibility: visible;
   opacity: 1;
 }
 .playing #panel {
@@ -90,6 +112,10 @@ button:focus-visible {
   gap: 10px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+#tide-name {
+  max-width: 34vw;
+  line-height: 1.2;
 }
 #tide-track {
   position: relative;
@@ -288,6 +314,11 @@ button:focus-visible {
   opacity: 1;
   visibility: visible;
   transform: translate(-50%, 0);
+  /* Visible at once, or its button could not be given the focus. */
+  transition:
+    opacity 0.25s,
+    transform 0.25s,
+    visibility 0s;
 }
 #card small {
   font-size: 15px;
@@ -379,6 +410,54 @@ button:focus-visible {
   border-radius: 6px;
   background: #1c313c;
 }
+#sheet button:disabled {
+  color: var(--quiet);
+}
+#sheet .mark {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 10px;
+  align-items: center;
+  text-align: left;
+}
+#sheet .mark span {
+  display: flex;
+  gap: 1px;
+}
+#sheet .mark i {
+  flex: 1;
+  height: 8px;
+  background: #ffffff14;
+}
+#sheet .mark i.on {
+  background: var(--brass);
+}
+#sheet .struck :is(.mark, input) {
+  opacity: 0.5;
+}
+#sheet input {
+  width: 100%;
+  min-height: 44px;
+  margin: 8px 0;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #0d1a22;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+#sheet select {
+  min-height: 44px;
+  max-width: 52vw;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #1c313c;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
 #sheet :is(.pair, nav) {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -404,8 +483,10 @@ button:focus-visible {
   position: fixed;
   inset: 0;
   display: grid;
-  align-content: end;
+  /* Sits at the bottom, but never runs off the top of a small screen where nobody could scroll to it. */
+  align-content: safe end;
   justify-items: start;
+  overflow-y: auto;
   gap: 14px;
   padding: 24px 24px calc(56px + env(safe-area-inset-bottom));
   background: linear-gradient(#0d1a2200 35%, #0d1a22e6 78%);
@@ -433,6 +514,13 @@ button:focus-visible {
   gap: 10px;
   width: min(420px, 100%);
 }
+@media (max-height: 500px) {
+  #title nav {
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+    max-width: none;
+  }
+}
 #title button {
   min-height: 56px;
   padding: 8px 18px;
@@ -445,6 +533,16 @@ button:focus-visible {
   border-color: transparent;
   background: var(--brass);
   color: var(--ink);
+}
+#title #about {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--quiet);
+  font-weight: 400;
+  text-align: left;
+  text-decoration: underline;
 }
 #title strong,
 #title small {

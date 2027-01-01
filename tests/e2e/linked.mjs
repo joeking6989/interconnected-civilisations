@@ -299,6 +299,23 @@ check('and lists what the database says crossed', passed === crossed, `${passed}
 await coast.shoot('reveal');
 await reef.shoot('reveal');
 
+// Another season, which again needs both.
+const nothing = 'Nothing. Let them find out for themselves';
+const pick = ({ page }) => page.locator('#sheet button', { hasText: nothing }).click();
+const seasons = (one) => one.beats.map(({ world }) => world.season);
+await pick(coast);
+await sleep(900);
+check('one keeper asking for another season changes nothing', !seasons(coast).includes(2));
+check('and the other is not told', !/"waiting"|"renewed"/.test(words(reef)));
+await pick(reef);
+await sleep(4000);
+check(
+  'both asking starts a new season for both',
+  [coast, reef].every((one) => seasons(one).at(-1) === 2),
+);
+check('and the old pair is gone', db.prepare('SELECT count(*) AS n FROM pairs').get().n === 1);
+await coast.shoot('season-2');
+
 await browser.close();
 server.kill('SIGTERM');
 // A dropped connection is expected here: the server was restarted on purpose.

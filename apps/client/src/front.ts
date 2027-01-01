@@ -1,13 +1,27 @@
 import type { Side } from '@holobiont/simulation';
 import { hasGraduated } from './coach';
 import type { Game } from './game';
+import { regionsPage } from './regions';
 import { hideMenu, isShowing, showMenu } from './menu';
-import { canShare, joinPair, openPair, RemoteHost, savedSeat, type Seat } from './remote';
+import {
+  canShare,
+  joinPair,
+  openBeside,
+  openPair,
+  readRegions,
+  RemoteHost,
+  savedSeat,
+  type Seat,
+} from './remote';
 
 const WORLDS: Record<Side, { title: string; note: string }> = {
   coast: { title: 'Keep the lighthouse', note: 'Guide the supply boats home through the fog' },
   reef: { title: 'Keep the reef', note: 'Push air down to the homes under the sea' },
+  sky: { title: 'Keep the sky', note: 'Float from garden to garden on whatever wind there is' },
+  leaf: { title: 'Keep a leaf', note: 'Roll the dew to whoever lives on it' },
 };
+
+const NAMES: Record<Side, string> = { coast: 'lighthouse', reef: 'reef', sky: 'sky', leaf: 'leaf' };
 
 const TERMS =
   "Another person's game can change the light, sea and rain in yours, and yours can change theirs. You won't be told " +
@@ -40,42 +54,52 @@ export function openFrontDoor(game: Game): void {
     game.stop();
     hosted = null;
     const seat = savedSeat();
-    const names = { coast: 'lighthouse', reef: 'reef' };
-    homeMenu = showMenu('A town above the water. A town below it. Pick one and keep it alive.', [
-      { ...WORLDS.coast, press: () => choose('coast') },
-      { ...WORLDS.reef, press: () => choose('reef') },
-      {
-        title: 'Try both sides on this device',
-        note: 'Swap between them and see what one does to the other',
-        press: () => {
-          hideMenu();
-          game.playTwoSeats();
+    homeMenu = showMenu(
+      'One sea, one sky, and somebody keeping each part of it. Pick one and keep it alive.',
+      [
+        { ...WORLDS.coast, press: () => choose('coast') },
+        { ...WORLDS.reef, press: () => choose('reef') },
+        { ...WORLDS.sky, press: () => choose('sky') },
+        { ...WORLDS.leaf, press: () => choose('leaf') },
+        {
+          title: 'Try every side on this device',
+          note: 'Swap between them and see what one does to another',
+          press: () => {
+            hideMenu();
+            game.playEverySeat();
+          },
         },
-      },
-      ...(sharing && seat
-        ? [{ title: `Back to your shared ${names[seat.side]}`, press: () => takeSeat(seat) }]
-        : []),
-      ...(sharing && !seat
-        ? [{ title: 'Share your weather', note: "Let someone else's game into yours", press: offer }]
-        : []),
-    ]);
+        ...(sharing && seat
+          ? [{ title: `Back to your shared ${NAMES[seat.side]}`, press: () => takeSeat(seat) }]
+          : []),
+        ...(sharing && !seat
+          ? [{ title: 'Share your weather', note: "Let someone else's game into yours", press: offer }]
+          : []),
+      ],
+    );
   }
 
   function offer(): void {
     const share = async (side: Side) => {
       const opened = await openPair(side);
       if (!opened?.invite) return trouble("That didn't work. Try again in a minute.");
-      const link = new URL(`#join=${opened.invite}`, location.href.split('#')[0]).href;
-      const send = async () => {
+      const send = async (invite: string) => {
+        const link = new URL(`#join=${invite}`, location.href.split('#')[0]).href;
         if (navigator.share) await navigator.share({ url: link }).catch(() => {});
         else {
           await navigator.clipboard.writeText(link);
           ready('Copied. Paste it to one person.');
         }
       };
+      const { invite, also } = opened;
       const ready = (note: string) =>
         showMenu('Your world is ready. Send the invite now or later today, and start whenever you like.', [
-          { title: 'Send the invite', note, press: () => void send() },
+          { title: 'Send the invite', note, press: () => void send(invite) },
+          ...(also ?? []).map((place) => ({
+            title: `Invite somebody for the ${NAMES[place.side]}`,
+            note: "You don't have to",
+            press: () => void send(place.invite),
+          })),
           { title: 'Start playing', press: () => takeSeat(opened) },
         ]);
       ready('It works once and lasts a day');
@@ -83,8 +107,41 @@ export function openFrontDoor(game: Game): void {
     showMenu(TERMS, [
       { title: 'Share my lighthouse', press: () => void share('coast') },
       { title: 'Share my reef', press: () => void share('reef') },
+      { title: 'Share my sky', press: () => void share('sky') },
+      { title: 'Share my leaf', press: () => void share('leaf') },
+      { title: 'Other kinds of neighbour', note: 'Machines, and only machines', press: machines },
       { title: 'Back', press: home },
     ]);
+  }
+
+  function machines(): void {
+    const beside = async (side: Side) => {
+      const opened = await openBeside(side);
+      if (opened) takeSeat(opened);
+      else trouble("That didn't work. Try again in a minute.");
+    };
+    showMenu(
+      'The world next to yours can be kept by a machine. It follows fixed rules, sees only what a person there would ' +
+        'see, and never learns. You will be told it is a machine the whole time.',
+      [
+        { title: 'My lighthouse, its reef', press: () => void beside('coast') },
+        { title: 'My reef, its lighthouse', press: () => void beside('reef') },
+        { title: 'My sky, its lighthouse', press: () => void beside('sky') },
+        { title: 'My leaf, its lighthouse', press: () => void beside('leaf') },
+        {
+          title: 'Look in on the machines',
+          note: 'Worlds with no people in them',
+          press: () => void lookIn(),
+        },
+        { title: 'Back', press: offer },
+      ],
+    );
+  }
+
+  async function lookIn(): Promise<void> {
+    const regions = await readRegions();
+    if (regions) game.showPage('Only machines', regionsPage(regions));
+    else trouble("That didn't work. Try again in a minute.");
   }
 
   function invited(invite: string): void {
@@ -97,6 +154,21 @@ export function openFrontDoor(game: Game): void {
       { title: 'Join', press: () => void join() },
       { title: 'Not now', press: home },
     ]);
+  }
+
+  function showFeed(code: string): void {
+    const copy = async () => {
+      await navigator.clipboard.writeText(code);
+      showMenu('Copied. Paste it into the other game.', [{ title: 'Keep playing', press: hideMenu }]);
+    };
+    showMenu(
+      'This code lets one other game feel the light, rain, soil and warmth your world sends out. Anyone who has it can. ' +
+        'Asking for another stops this one.',
+      [
+        { title: 'Copy the code', press: () => void copy() },
+        { title: 'Keep playing', press: hideMenu },
+      ],
+    );
   }
 
   const trouble = (text: string) => showMenu(text, [{ title: 'Back', press: home }]);
@@ -120,13 +192,20 @@ export function openFrontDoor(game: Game): void {
           seat,
           session,
           {
+            beside: () => game.besideMachine(),
             resumed: (missed) =>
               game.say(
                 missed > 0 ? 'You are back. Your world sheltered while you were away.' : 'You are back.',
               ),
             lost: () => game.say('Connection lost. Your world is sheltering until you are back.', 60),
             asked: () => game.say('Asked. You will both be shown if they ask too.', 8),
-            revealed: (reveal) => game.showReveal(reveal),
+            feed: (code) => (code ? showFeed(code) : game.say('No other game can feel your weather now.', 6)),
+            waiting: () => game.say('Asked. If they ask too, a new season starts for you both.', 8),
+            renewed: () => {
+              game.renewed();
+              game.say('A new season. New waters, and the same neighbour.', 8);
+            },
+            revealed: (reveal) => game.showReveal(reveal, (legacy) => hosted?.askForAnother(legacy)),
             left: () => game.say('Sharing has stopped. This world is yours alone now.', 8),
             over: (why) => {
               home();
@@ -155,6 +234,19 @@ export function openFrontDoor(game: Game): void {
           hideMenu();
         },
       },
+      host.feeding
+        ? {
+            title: 'Stop the other game feeling it',
+            press: () => {
+              host.setFeed(false);
+              hideMenu();
+            },
+          }
+        : {
+            title: 'Let another game feel your weather',
+            note: 'Gives you a code for it. It hears what you send out and nothing about anybody else',
+            press: () => host.setFeed(true),
+          },
       { title: 'Leave for now', note: 'Your world shelters until you come back', press: home },
       {
         title: 'Stop sharing for good',

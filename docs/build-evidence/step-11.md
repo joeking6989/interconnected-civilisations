@@ -1,7 +1,7 @@
 # Step 11: an agent on the server that reads through a connector
 
-**Status: the code is built and tested. The Sprite and its GitHub connector have not been proven yet.** The Hack-mas
-rules need both, so nothing may claim them until the last section of this page is filled in.
+**Status: running on a real Sprite and reading its guide through the GitHub connector.** Three more proofs are listed
+at the end of this page.
 
 ## How it works
 
@@ -26,11 +26,17 @@ rules need both, so nothing may claim them until the last section of this page i
   other seat, does nothing by itself, leaves nothing behind when turned off, and starts again when the guide changes.
 - `tests/e2e/linked.mjs`: both browsers received their own notebook from the built server.
 
-## Still to prove, on the real Sprite
+## Proven on the real Sprite
 
-1. `sprite-env connectors find github` shows `"match": "connected"`.
-2. `GET /api/guide` shows `"source": "connector"`, with a `revision` equal to `git rev-parse <ref>:<path>`.
-3. Changing the guide's version in the repository changes `/api/guide` within 5 minutes, and older tests are marked as
+Read from outside on 2 January 2027, at https://holobiont-cauom.sprites.app, running commit `cae3e52`:
+
+- `GET /api/guide` gives `"source": "connector"` and revision `37ea49773891b2807bf258ea5d70dbb0a15bf719`, the same as
+  `git rev-parse main:packages/scientist/guide/local-ecology.json`. It only says `connector` after a fresh read through the
+  gateway.
+
+## Still to prove there
+
+1. Changing the guide's version in the repository changes `/api/guide` within 5 minutes, and older tests are marked as
    needing to be done again.
-4. With the connector switched off, the game still plays and `/api/guide` says `saved`.
-5. After the Sprite restarts, the same world and notebook come back.
+2. With the connector switched off, the game still plays and `/api/guide` says `saved`.
+3. After the Sprite restarts, the same world and notebook come back.

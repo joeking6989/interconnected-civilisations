@@ -1,25 +1,34 @@
 import type { Reveal } from '@holobiont/reveal';
 import { HOME_GUIDE, type Guide } from '@holobiont/scientist';
-import type { Side } from '@holobiont/simulation';
-import { Sound } from './audio';
+import { tideFamily } from '@holobiont/rules';
+import { SIDES, type Legacy, type Side } from '@holobiont/simulation';
+import { feel, Sound } from './audio';
 import { Coach } from './coach';
 import { CoastWorld } from './coast/world';
-import { TwoSeatHost, type Host } from './host';
+import { EverySeatHost, type Host } from './host';
 import { Hud } from './hud';
-import { fill, sheet } from './page';
+import { fill, focusWorld, sheet, text } from './page';
 import { ReefWorld } from './reef/world';
 import { revealPage } from './reveal';
+import { LeafWorld } from './leaf/world';
+import { SkyWorld } from './sky/world';
 import { Screen } from './scene/screen';
 import type { Action, Readout } from './readout';
 import type { Listener, Session, WorldEvent } from './session';
+import { handOnPage, type Bequest } from './season';
+import { townAction, townPage, type TownDesk } from './town';
 import type { World } from './world';
 
-/** What to try from each seat when one visitor is playing both. */
+/** What to try from each seat when one visitor is playing them all. */
 const TRY = {
   coast:
-    'You keep both sides. Hold the light on the dark water at either edge, then go to the reef and watch the kelp.',
+    'You keep them all. Hold the light on the dark water at either edge, then go to the reef and watch the kelp.',
   reef: 'Press below a tall vent and drag up into it. Hold it there, then go to the lighthouse and watch the sky.',
+  sky: 'Drop water on one side, then go to the lighthouse. Or float over a side while the lamp there is cooling.',
+  leaf: 'Keep four drops on the leaf for a while, then go to the lighthouse and watch the lamp oil.',
 };
+
+const SEAT: Record<Side, string> = { coast: 'lighthouse', reef: 'reef', sky: 'sky', leaf: 'leaf' };
 
 /** Runs whichever world is on screen, and whatever is keeping its time. */
 export class Game implements Listener {
@@ -27,7 +36,7 @@ export class Game implements Listener {
   coach: Coach;
   private readonly screen: Screen;
   private readonly hud = new Hud();
-  private readonly worlds: { coast?: CoastWorld; reef?: ReefWorld } = {};
+  private readonly worlds: { coast?: CoastWorld; reef?: ReefWorld; sky?: SkyWorld; leaf?: LeafWorld } = {};
   private host: Host | null = null;
   private sound: Sound | undefined;
   /** Lessons and cards belong to solo play. Shared time cannot stop for one reader. */
@@ -36,6 +45,10 @@ export class Game implements Listener {
   private readonly told = new Set<Side>();
 
   private guide: Guide = HOME_GUIDE;
+  /** Said after the night in the heading for as long as a machine is next door. */
+  private company = '';
+  /** The mark to keep if another season begins. */
+  private keeping: number | null = null;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -59,6 +72,17 @@ export class Game implements Listener {
   private get reef(): ReefWorld {
     return (this.worlds.reef ??= new ReefWorld(this.seed));
   }
+  private get sky(): SkyWorld {
+    return (this.worlds.sky ??= new SkyWorld(this.seed));
+  }
+  private get leaf(): LeafWorld {
+    return (this.worlds.leaf ??= new LeafWorld(this.seed));
+  }
+
+  /** Opens a page from a menu, with no world waiting behind it. */
+  showPage(label: string, body: readonly Node[]): void {
+    fill(label, body, () => this.putAway());
+  }
 
   /** Opens something to read. A solo world waits while it is open. A shared one cannot. */
   private read(show: (close: () => void) => void): void {
@@ -70,11 +94,58 @@ export class Game implements Listener {
   private putAway(): void {
     if (sheet.hidden) return;
     sheet.hidden = true;
+    focusWorld();
     this.world.session.paused = false;
   }
 
-  showReveal(reveal: Reveal): void {
-    this.read((close) => fill('What passed between', revealPage(reveal), close));
+  /** The reveal, and after it the offer of another season when there is somebody to play it with. */
+  showReveal(reveal: Reveal, again?: (legacy: Legacy | null) => void): void {
+    const { side, notebook, desk } = this.world;
+    this.read((close) => {
+      const more = again
+        ? [
+            text('h3', 'Another season'),
+            text(
+              'p',
+              this.company === ''
+                ? "If they ask for one too, you will share your weather again. You won't be told if they don't."
+                : 'The machine will always have another.',
+            ),
+            ...handOnPage(side, desk, notebook.journal, ({ legacy, mark }) => {
+              this.keeping = mark;
+              again(legacy);
+              close();
+            }),
+          ]
+        : [];
+      fill('What passed between', [...revealPage(reveal), ...more], close);
+    });
+  }
+
+  /** Says for the rest of the visit that a machine keeps the world next door. */
+  besideMachine(): void {
+    this.company = ', beside a machine';
+  }
+
+  /** The other keeper asked as well, so a new pair of worlds is opening. */
+  renewed(): void {
+    this.world.notebook.handOn(this.keeping);
+    this.keeping = null;
+  }
+
+  private get retiring(): Pick<TownDesk, 'retire'> {
+    const { session, side, notebook, desk, solo } = this.world;
+    if (!this.solo || !desk || session.state.nights < tideFamily.town.seasonNights) return {};
+    const choose = ({ legacy, mark }: Bequest) => {
+      this.putAway();
+      solo.handOn(legacy);
+      notebook.handOn(mark);
+      this.coach.welcome(session.state.season);
+    };
+    return {
+      retire: () =>
+        this.read((close) => fill('Handing it on', handOnPage(side, desk, notebook.journal, choose), close)),
+    };
   }
 
   /** Puts a world on screen and starts listening to it. */
@@ -96,9 +167,14 @@ export class Game implements Listener {
     this.coach.begin(lessons);
   }
 
-  playTwoSeats(): void {
+  playEverySeat(): void {
     this.solo = false;
-    this.host = new TwoSeatHost(this.seed, this.coast.session, this.reef.session);
+    this.host = new EverySeatHost(this.seed, {
+      coast: this.coast.session,
+      reef: this.reef.session,
+      sky: this.sky.session,
+      leaf: this.leaf.session,
+    });
     this.sit('coast');
   }
 
@@ -123,6 +199,7 @@ export class Game implements Listener {
 
   /** Leaves whatever is being played. The world stays on screen behind the menu. */
   stop(): void {
+    this.company = '';
     this.putAway();
     this.host?.stop?.();
     this.host = null;
@@ -131,8 +208,8 @@ export class Game implements Listener {
     this.hud.clear();
   }
 
-  say(text: string, seconds?: number): void {
-    this.hud.say(text, seconds);
+  say(words: string, seconds?: number): void {
+    this.hud.say(words, seconds);
   }
 
   /** One beat has landed in the world on screen. */
@@ -142,15 +219,18 @@ export class Game implements Listener {
       const news = world.news(event);
       if (news) this.hud.say(news);
       const cue = world.cue(event);
-      if (cue) this.sound?.play(cue);
+      if (cue) {
+        this.sound?.play(cue);
+        feel(cue);
+      }
       if (!this.solo && event.kind === 'tide-turned') this.hud.say(world.script.report(event).title, 8);
     }
     // Any news worth seeing brings time back to its normal pace.
     if (events.length > 0) world.session.speed = 1;
     for (const reason of refused) {
-      const text =
+      const words =
         reason === 'stale' ? 'That took too long to get through. Press it again.' : world.refusal(reason);
-      if (text) this.hud.say(text, 3);
+      if (words) this.hud.say(words, 3);
     }
     if (!this.solo) return;
     this.coach.tell(events);
@@ -170,6 +250,10 @@ export class Game implements Listener {
     this.world.session.lift();
   }
 
+  get cost() {
+    return this.screen.cost;
+  }
+
   setSound(on: boolean): void {
     if (on) this.sound ??= new Sound();
     this.sound?.setPlaying(on);
@@ -183,20 +267,30 @@ export class Game implements Listener {
   }
 
   private actions({ actions }: Readout): Action[] {
-    const { state } = this.world.session;
-    const notebook =
-      state.lesson === null
-        ? [this.world.notebook.action(() => this.read((close) => this.world.notebook.show(close)))]
-        : [];
-    if (this.solo) return [...actions, ...notebook];
+    const { notebook, desk } = this.world;
+    const pages = desk
+      ? [
+          townAction(desk, () =>
+            this.read((close) => fill('The town', townPage({ ...desk, ...this.retiring }), close)),
+          ),
+          notebook.action(() => this.read((close) => notebook.show(close))),
+        ]
+      : [];
+    if (this.solo) return [...actions, ...pages];
     // Time shared with another world cannot be hurried.
-    const list = [...actions.filter(({ key }) => key !== 'rest'), ...notebook];
+    const list = [...actions.filter(({ key }) => key !== 'rest'), ...pages];
     const { host } = this;
-    if (host instanceof TwoSeatHost) {
-      const other: Side = this.world.side === 'coast' ? 'reef' : 'coast';
-      const title = other === 'reef' ? 'Go to the reef' : 'Go to the lighthouse';
-      const press = () => this.sit(other);
-      list.push({ key: 'seat', title, note: 'You are playing both sides', ready: true, press });
+    if (host instanceof EverySeatHost) {
+      for (const other of SIDES.filter((side) => side !== this.world.side)) {
+        const press = () => this.sit(other);
+        list.push({
+          key: `seat-${other}`,
+          title: `Go to the ${SEAT[other]}`,
+          note: 'You keep it too',
+          ready: true,
+          press,
+        });
+      }
       const show = () => this.showReveal(host.reveal());
       list.push({
         key: 'reveal',
@@ -217,7 +311,11 @@ export class Game implements Listener {
     world.draw(guide, milliseconds);
     if (host) {
       const readout = world.readout(guide);
-      this.hud.update(world.session.state, { ...readout, actions: this.actions(readout) }, !coach.reading);
+      this.hud.update(
+        world.session.state,
+        { ...readout, title: readout.title + this.company, actions: this.actions(readout) },
+        !coach.reading,
+      );
       const hint = world.session.paused ? null : world.hint();
       if (hint) this.hud.murmur(hint);
     }
