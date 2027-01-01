@@ -1,7 +1,7 @@
 import type { Reveal } from '@holobiont/reveal';
 import { HOME_GUIDE, type Guide } from '@holobiont/scientist';
 import type { Side } from '@holobiont/simulation';
-import { Sound } from './audio';
+import { feel, Sound } from './audio';
 import { Coach } from './coach';
 import { CoastWorld } from './coast/world';
 import { TwoSeatHost, type Host } from './host';
@@ -142,7 +142,10 @@ export class Game implements Listener {
       const news = world.news(event);
       if (news) this.hud.say(news);
       const cue = world.cue(event);
-      if (cue) this.sound?.play(cue);
+      if (cue) {
+        this.sound?.play(cue);
+        feel(cue);
+      }
       if (!this.solo && event.kind === 'tide-turned') this.hud.say(world.script.report(event).title, 8);
     }
     // Any news worth seeing brings time back to its normal pace.
@@ -168,6 +171,10 @@ export class Game implements Listener {
   }
   lift(): void {
     this.world.session.lift();
+  }
+
+  get cost() {
+    return this.screen.cost;
   }
 
   setSound(on: boolean): void {

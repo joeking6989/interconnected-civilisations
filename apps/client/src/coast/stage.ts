@@ -15,6 +15,9 @@ import { lightUniforms, Water } from './water';
 
 const law = tideFamily.coast;
 
+const MOONLIGHT = 1.9;
+const SKYLIGHT = 1.5;
+
 /** Looks down over the lighthouse and out to sea. */
 export class CoastStage extends Stage {
   protected readonly surface = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -31,20 +34,23 @@ export class CoastStage extends Stage {
   private tide = '';
   private wet = 0;
   private brown = 0;
+  private gloom = 0;
+  private readonly moon = new THREE.DirectionalLight(0xa9c8d6, MOONLIGHT);
+  private readonly sky = new THREE.HemisphereLight(0x8fb0bd, 0x2a2420, SKYLIGHT);
 
   constructor() {
     super();
     this.scene.background = new THREE.Color(COLOUR.night);
     this.scene.fog = new THREE.Fog(COLOUR.fog, 95, 190);
 
-    const moon = new THREE.DirectionalLight(0xa9c8d6, 1.9);
+    const { moon } = this;
     moon.position.set(-26, 42, -24);
     moon.target.position.set(-2, 0, 0);
     moon.castShadow = true;
     moon.shadow.mapSize.set(1024, 1024);
     moon.shadow.bias = -0.002;
     Object.assign(moon.shadow.camera, { left: -34, right: 34, top: 26, bottom: -26, far: 120 });
-    this.scene.add(new THREE.HemisphereLight(0x8fb0bd, 0x2a2420, 1.5), moon, moon.target);
+    this.scene.add(this.sky, moon, moon.target);
 
     this.marker = new THREE.Mesh(
       new THREE.RingGeometry(0.93, 1, 48).rotateX(-Math.PI / 2),
@@ -145,6 +151,10 @@ export class CoastStage extends Stage {
     this.bank.update(state, delta, this.time);
     this.brown += (Number(runningBrown) - this.brown) * (1 - Math.exp(-delta * (runningBrown ? 1.6 : 0.25)));
     this.water.setRiver(this.brown);
+    // Storm cloud takes the moon away slowly, and gives it back slowly.
+    this.gloom += (Number(storming) - this.gloom) * (1 - Math.exp(-delta * 0.9));
+    this.moon.intensity = MOONLIGHT * (1 - this.gloom * 0.7);
+    this.sky.intensity = SKYLIGHT * (1 - this.gloom * 0.4);
     this.wet += ((raining ? 1 : 0) - this.wet) * (1 - Math.exp(-delta * (raining ? 1.2 : 0.12)));
     setWetness(this.wet);
     this.water.setRain(this.rain.amount);

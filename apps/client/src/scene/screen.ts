@@ -105,6 +105,12 @@ export class Screen {
     this.stage?.render(this.renderer);
   }
 
+  /** What the last frame cost to draw, for the performance check. */
+  get cost(): { calls: number; triangles: number; pixelRatio: number } {
+    const { calls, triangles } = this.renderer.info.render;
+    return { calls, triangles, pixelRatio: this.pixelRatio };
+  }
+
   /** Gives up sharpness before anything that affects play. Timing and physics are never touched. */
   private adapt(milliseconds: number): void {
     this.slowFrames = milliseconds > 26 ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 1);
