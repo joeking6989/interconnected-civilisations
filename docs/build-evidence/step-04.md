@@ -20,7 +20,7 @@ Tested in headless Chrome with a software renderer, at 390x844, 360x640 and 1280
 
 ## Not done, and not claimed
 
-- No person has played it yet. The plan's "fresh player" test is open.
+- When this was written no person had played it. The plan's "fresh player" test is open.
 - No frame rate or input delay has been measured on a real phone. The software renderer cannot stand in for one.
 - No reduced-motion or sound-off playthrough by a person.
 - Light sent into the deep channels is paid for and recorded, but goes nowhere until step 07.

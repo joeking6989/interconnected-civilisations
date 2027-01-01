@@ -32,5 +32,5 @@ A second, different game. The coast leads things with light. The reef pushes the
 
 ## Not done, and not claimed
 
-- No person has played the reef yet, and no frame rate has been measured on a real phone.
+- When this was written no person had played the reef, and no frame rate has been measured on a real phone.
 - The vents near the surface do something only when another world is linked. That is step 07.
