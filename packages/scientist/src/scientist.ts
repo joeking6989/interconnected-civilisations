@@ -1,5 +1,5 @@
 import { tideFamily } from '@holobiont/rules';
-import guideFile from '../guide/local-ecology.json';
+import { HOME_GUIDE, type Guide } from './guide';
 import {
   DELAYS,
   experience,
@@ -25,14 +25,6 @@ const CONVINCED = 3;
 const RIVAL_GAP = 2;
 /** The rhythm it suggests: uneven, so ordinary weather is unlikely to copy it. */
 export const RHYTHM = [0, 1, 4] as const;
-
-export interface Guide {
-  readonly title: string;
-  readonly version: string;
-  readonly dated: string;
-  readonly partsOfTide: number;
-}
-export const HOME_GUIDE: Guide = guideFile;
 
 export type Experiment = 'dark' | 'signal';
 

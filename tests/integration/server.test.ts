@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createApp, type App } from '../../apps/server/src/app';
+import { Library } from '../../apps/server/src/library';
 import { Store } from '../../apps/server/src/store';
 
 let app: App;
@@ -17,8 +18,9 @@ beforeAll(async () => {
   await writeFile(join(dir, 'client', 'index.html'), '<h1>ok</h1>');
   await writeFile(join(dir, 'secret.txt'), 'secret');
   store = new Store(':memory:');
+  const library = new Library('unused', async () => null);
   const build = { version: '1.2.3', sha: 'abc' };
-  app = createApp({ clientDir: join(dir, 'client'), build, store, beatMs: 500 });
+  app = createApp({ clientDir: join(dir, 'client'), build, store, library, beatMs: 500 });
   await new Promise<void>((done) => app.server.listen(0, '127.0.0.1', done));
   port = (app.server.address() as AddressInfo).port;
 });

@@ -9,6 +9,7 @@ import type {
   ReefRefusal,
   Side,
 } from '@holobiont/simulation';
+import type { Guide, Report } from '@holobiont/scientist';
 import { z } from 'zod';
 
 export { CLOSED } from './codes';
@@ -46,6 +47,15 @@ const reefDeed = z.discriminatedUnion('kind', [
 
 export const HELLO = z.strictObject({ type: z.literal('hello'), seat: code });
 
+const experiment = z.enum(['dark', 'signal']);
+const notebookOrder = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.enum(['accept', 'dismiss']), experiment }),
+  z.strictObject({ kind: z.literal('strike'), test: z.int().min(1), struck: z.boolean() }),
+  z.strictObject({ kind: z.literal('watch'), on: z.boolean() }),
+  z.strictObject({ kind: z.literal('forget') }),
+]);
+export type NotebookOrder = z.infer<typeof notebookOrder>;
+
 const from = <Hand extends z.ZodType, Deed extends z.ZodType>(hand: Hand, deed: Deed) =>
   z.discriminatedUnion('type', [
     z.strictObject({ type: z.literal('hand'), hand: hand.nullable() }),
@@ -57,6 +67,8 @@ const from = <Hand extends z.ZodType, Deed extends z.ZodType>(hand: Hand, deed: 
       deed,
     }),
     z.strictObject({ type: z.literal('leave') }),
+    /** What this keeper tells their own scientist. It can suggest things to them and can do nothing else. */
+    z.strictObject({ type: z.literal('notebook'), order: notebookOrder }),
     /** Asks to be shown everything that passed. It needs both keepers to ask. */
     z.strictObject({ type: z.literal('reveal') }),
   ]);
@@ -90,9 +102,21 @@ export type ToKeeper =
       readonly outcomes: readonly DeedOutcome[];
     }
   | { readonly type: 'outcome'; readonly outcome: DeedOutcome }
+  /** A keeper's own notebook, sent to them alone when it has something new to say. Null while it is turned off. */
+  | { readonly type: 'notebook'; readonly report: Report | null }
   | { readonly type: 'asked' }
   | { readonly type: 'revealed'; readonly reveal: Reveal }
   | { readonly type: 'left' };
+
+/** The field guide in use, and where it was read. */
+export interface GuideReply {
+  readonly guide: Guide;
+  /** `connector` was read through the host's GitHub connector, and `saved` is the last one that was. */
+  readonly source: 'connector' | 'saved' | 'packed';
+  /** Git's own fingerprint of the file that was read, or null for the packed one. */
+  readonly revision: string | null;
+  readonly readAt: string | null;
+}
 
 export const OPEN_REQUEST = z.strictObject({ side: z.enum(['coast', 'reef']), consent: z.literal(true) });
 export const JOIN_REQUEST = z.strictObject({ invite: code, consent: z.literal(true) });

@@ -1,13 +1,16 @@
 import type { Side } from '@holobiont/simulation';
+import type { NotebookOrder } from '@holobiont/protocol';
 import {
+  HOME_GUIDE,
   Scientist,
   type Experiment,
+  type Guide,
   type Memory,
   type Report,
   type Sighting,
   type Test,
 } from '@holobiont/scientist';
-import { fill, push, text } from './page';
+import { fill, push, sheet, text } from './page';
 import type { Action } from './readout';
 
 const WORDS = {
@@ -58,14 +61,24 @@ function load(side: Side): Memory | null {
   }
 }
 
+/** A scientist that runs on the server, for a shared world. This is what it last said and how to talk to it. */
+export interface RemoteAgent {
+  report: Report | null;
+  order(order: NotebookOrder): void;
+}
+
 /**
- * One keeper's private notebook. It runs on their own device, sees only what their screen shows, and is never sent
- * anywhere. Nothing is kept after the page closes unless the keeper asks for it.
+ * One keeper's private notebook. Playing alone, its scientist runs on their own device and nothing is sent anywhere or
+ * kept after the page closes unless they ask. In a shared world the scientist runs on the server beside the world.
  */
 export class Notebook {
   private scientist: Scientist;
+  private guide: Guide = HOME_GUIDE;
   private remembering: boolean;
   private on = true;
+  private remote: RemoteAgent | null = null;
+  /** Draws the page again while it is open. */
+  private redraw: (() => void) | null = null;
 
   constructor(readonly side: Side) {
     const memory = load(side);
@@ -73,8 +86,39 @@ export class Notebook {
     this.scientist = new Scientist(memory);
   }
 
+  /** Hands the notebook over to a scientist on the server, or back to the one on this device. */
+  follow(remote: RemoteAgent | null): void {
+    this.remote = remote;
+    this.redraw = null;
+  }
+
+  /** The server's scientist has something new to say. */
+  refresh(): void {
+    // The sheet is shared, and something else may be written on it by now.
+    if (!sheet.hidden && sheet.getAttribute('aria-label') === 'Notebook') this.redraw?.();
+  }
+
+  adopt(guide: Guide): void {
+    this.guide = guide;
+    this.scientist.adopt(guide);
+  }
+
+  private get report(): Report | null {
+    if (this.remote) return this.remote.report;
+    return this.on ? this.scientist.report() : null;
+  }
+
+  private order(order: NotebookOrder): void {
+    if (this.remote) return this.remote.order(order);
+    if (order.kind === 'forget') this.scientist = new Scientist(null, this.guide);
+    else if (order.kind === 'watch') this.on = order.on;
+    else if (order.kind === 'strike') this.scientist.strike(order.test, order.struck);
+    else this.scientist[order.kind](order.experiment);
+    this.save();
+  }
+
   observe(sighting: Sighting): void {
-    if (!this.on) return;
+    if (!this.on || this.remote) return;
     this.scientist.observe(sighting);
     if (sighting.tideBeat === 0) this.save();
   }
@@ -89,24 +133,34 @@ export class Notebook {
   }
 
   action(open: () => void): Action {
-    const note = this.on ? verdictText(this.scientist.report(), this.side) : 'Turned off';
+    const { report } = this;
+    const note = report ? verdictText(report, this.side) : 'Turned off';
     return { key: 'notebook', title: 'Notebook', note, ready: true, press: open };
   }
 
   /** Fills the sheet and wires up its buttons. Called again after every one of them. */
   show(close: () => void): void {
-    const { side, scientist } = this;
-    const again = (change: () => void) => () => {
-      change();
-      this.save();
-      this.show(close);
+    const { side, remote, report } = this;
+    const shut = () => {
+      this.redraw = null;
+      close();
+    };
+    this.redraw = () => this.show(close);
+    const again = (order: NotebookOrder) => () => {
+      this.order(order);
+      this.redraw?.();
     };
     const body: Node[] = [];
-    if (this.on) {
-      const report = scientist.report();
+    if (report) {
       body.push(text('p', verdictText(report, side), 'verdict'));
       body.push(
-        text('small', 'It sees only what you can see, and it never leaves this device. It can be wrong.'),
+        text(
+          'small',
+          remote
+            ? 'It runs on the game server for you alone. It sees only what you can see, and it can be wrong.'
+            : 'It sees only what you can see, and it never leaves this device. It can be wrong.',
+        ),
+        text('small', `Working from: ${report.guide.title}, version ${report.guide.version}.`),
       );
       if (report.outdated > 0) {
         body.push(text('p', `${report.outdated} older tests used an old field guide and need doing again.`));
@@ -119,51 +173,40 @@ export class Notebook {
       body.push(text('p', 'It is off. It is not watching, and nothing is being written.'));
     }
     const choices = text('nav', '');
+    if (!remote) {
+      const keep = () => {
+        this.remembering = !this.remembering;
+        this.save();
+        this.show(close);
+      };
+      choices.append(
+        push(this.remembering ? 'Stop keeping it between visits' : 'Keep it between visits', keep),
+      );
+    }
     choices.append(
-      push(
-        this.remembering ? 'Stop keeping it between visits' : 'Keep it between visits',
-        again(() => {
-          this.remembering = !this.remembering;
-        }),
-      ),
-      push(
-        'Forget everything',
-        again(() => (this.scientist = new Scientist())),
-      ),
-      push(
-        this.on ? 'Turn it off' : 'Turn it on',
-        again(() => (this.on = !this.on)),
-      ),
+      push('Forget everything', again({ kind: 'forget' })),
+      push(report ? 'Turn it off' : 'Turn it on', again({ kind: 'watch', on: !report })),
     );
-    fill('Notebook', [...body, choices], close);
+    fill('Notebook', [...body, choices], shut);
   }
 
-  private trial({ idea, trying }: Report, again: (change: () => void) => () => void): Node[] {
-    const { scientist, side } = this;
+  private trial({ idea, trying }: Report, again: (order: NotebookOrder) => () => void): Node[] {
+    const { side } = this;
     const words = (experiment: Experiment) => (experiment === 'dark' ? WORDS[side].dark : WORDS[side].try);
     if (trying) {
-      const stop = push(
-        'Never mind',
-        again(() => scientist.dismiss(trying)),
-      );
+      const stop = push('Never mind', again({ kind: 'dismiss', experiment: trying }));
       return [text('h3', 'You are trying'), text('p', words(trying)), stop];
     }
     if (!idea) return [];
     const row = text('div', '', 'pair');
     row.append(
-      push(
-        "I'll try it",
-        again(() => scientist.accept(idea)),
-      ),
-      push(
-        'Not that one',
-        again(() => scientist.dismiss(idea)),
-      ),
+      push("I'll try it", again({ kind: 'accept', experiment: idea })),
+      push('Not that one', again({ kind: 'dismiss', experiment: idea })),
     );
     return [text('h3', 'One thing you could try'), text('p', words(idea)), row];
   }
 
-  private tests({ tests }: Report, again: (change: () => void) => () => void): HTMLElement {
+  private tests({ tests }: Report, again: (order: NotebookOrder) => () => void): HTMLElement {
     const list = text('ul', '');
     for (const test of tests.slice(-TESTS_SHOWN).reverse()) {
       const row = text('li', '', test.struck ? 'struck' : '');
@@ -171,7 +214,7 @@ export class Notebook {
         text('span', describe(test, this.side)),
         push(
           test.struck ? 'Count it' : "Don't count it",
-          again(() => this.scientist.strike(test.id, !test.struck)),
+          again({ kind: 'strike', test: test.id, struck: !test.struck }),
         ),
       );
       list.append(row);

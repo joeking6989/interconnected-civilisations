@@ -207,6 +207,18 @@ check(
   `${coast.beats.length - rained} beats watched`,
 );
 
+const notes = (one) => one.heard.map((text) => JSON.parse(text)).filter(({ type }) => type === 'notebook');
+check(
+  'each keeper has their own scientist on the server',
+  [coast, reef].every((one) => notes(one).at(-1)?.report?.guide.version === '1.0.0'),
+);
+const served = await (await fetch(`${SITE}api/guide`)).json();
+check(
+  'with no connector here, the server says its guide is the packed one',
+  served.source === 'packed',
+  served.guide.version,
+);
+
 const words = (one) => one.heard.join('');
 check(
   'the coast keeper is sent nothing of the reef',

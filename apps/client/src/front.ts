@@ -11,7 +11,8 @@ const WORLDS: Record<Side, { title: string; note: string }> = {
 
 const TERMS =
   "Another person's game can change the light, sea and rain in yours, and yours can change theirs. You won't be told " +
-  'when, or who they are. There is no chat. You can stop whenever you like. By going on, you agree to that.';
+  'when, or who they are. There is no chat. The server keeps a private notebook of what your own screen showed, ' +
+  'which you can turn off or wipe. You can stop whenever you like. By going on, you agree to that.';
 
 /** Every menu, and the way from one to the next. */
 export function openFrontDoor(game: Game): void {
@@ -115,24 +116,29 @@ export function openFrontDoor(game: Game): void {
     game.playHosted(
       seat.side,
       (session) =>
-        (hosted = new RemoteHost(seat, session, {
-          resumed: (missed) =>
-            game.say(
-              missed > 0 ? 'You are back. Your world sheltered while you were away.' : 'You are back.',
-            ),
-          lost: () => game.say('Connection lost. Your world is sheltering until you are back.', 60),
-          asked: () => game.say('Asked. You will both be shown if they ask too.', 8),
-          revealed: (reveal) => game.showReveal(reveal),
-          left: () => game.say('Sharing has stopped. This world is yours alone now.', 8),
-          over: (why) => {
-            home();
-            trouble(
-              why === 'gone'
-                ? 'That shared world has ended.'
-                : 'Your shared world was opened somewhere else, so it has closed here.',
-            );
+        (hosted = new RemoteHost(
+          seat,
+          session,
+          {
+            resumed: (missed) =>
+              game.say(
+                missed > 0 ? 'You are back. Your world sheltered while you were away.' : 'You are back.',
+              ),
+            lost: () => game.say('Connection lost. Your world is sheltering until you are back.', 60),
+            asked: () => game.say('Asked. You will both be shown if they ask too.', 8),
+            revealed: (reveal) => game.showReveal(reveal),
+            left: () => game.say('Sharing has stopped. This world is yours alone now.', 8),
+            over: (why) => {
+              home();
+              trouble(
+                why === 'gone'
+                  ? 'That shared world has ended.'
+                  : 'Your shared world was opened somewhere else, so it has closed here.',
+              );
+            },
           },
-        })),
+          game.world.notebook,
+        )),
     );
   }
 

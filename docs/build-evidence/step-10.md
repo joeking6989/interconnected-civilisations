@@ -1,5 +1,7 @@
 # Step 10: a private scientist for each keeper
 
+Since step 11, a shared world's scientist runs on the server. This page describes solo play.
+
 `packages/scientist` watches one keeper's own screen and tests three explanations for the rain or light it sees: weather,
 a fixed cycle, or something that follows what this keeper sent out. It uses no language model.
 

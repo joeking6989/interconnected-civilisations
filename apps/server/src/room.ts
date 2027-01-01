@@ -12,6 +12,8 @@ import {
   type Side,
 } from '@holobiont/simulation';
 import { reveal } from '@holobiont/reveal';
+import type { Guide } from '@holobiont/scientist';
+import { Agent } from './agent';
 import type { Store } from './store';
 
 const SIDES = ['coast', 'reef'] as const;
@@ -40,14 +42,19 @@ export class Room {
   private timer: NodeJS.Timeout | null = null;
   private nextBeat = 0;
   private link: LinkState;
+  /** Each keeper's own scientist. Neither is ever handed anything from the other side. */
+  private readonly agents: Record<Side, Agent>;
 
   constructor(
     private readonly pair: string,
     private readonly store: Store,
     private readonly beatMs: number,
+    private readonly guide: () => Guide,
     private readonly onEmpty: () => void,
   ) {
     this.link = store.load(pair);
+    const agent = (side: Side) => new Agent(pair, side, store, guide());
+    this.agents = { coast: agent('coast'), reef: agent('reef') };
   }
 
   /** How long a keeper can go unheard before they count as away. */
@@ -65,6 +72,7 @@ export class Room {
       sharing: this.link.open,
       world: side === 'coast' ? viewCoast(this.link.coast) : viewReef(this.link.reef),
     });
+    keeper.send({ type: 'notebook', report: this.agents[side].report });
     const agreed = this.store.reveal(this.pair);
     if (agreed) keeper.send({ type: 'revealed', reveal: agreed });
     if (!this.timer) {
@@ -80,8 +88,15 @@ export class Room {
   }
 
   stop(): void {
-    if (this.timer) clearTimeout(this.timer);
+    if (!this.timer) return;
+    clearTimeout(this.timer);
     this.timer = null;
+    try {
+      for (const agent of Object.values(this.agents)) agent.save();
+    } catch {
+      // They were last saved when they last had something new to say, so little is lost.
+      console.error('A notebook could not be saved.');
+    }
     this.onEmpty();
   }
 
@@ -93,6 +108,8 @@ export class Room {
     else if (message.type === 'leave') {
       this.cut();
       keeper.send({ type: 'left' });
+    } else if (message.type === 'notebook') {
+      keeper.send({ type: 'notebook', report: this.agents[side].obey(message.order) });
     } else if (message.type === 'reveal') this.ask(side, keeper);
     else this.take(side, place, message);
   }
@@ -199,13 +216,17 @@ export class Room {
     for (const side of SIDES) {
       const taken = step[side];
       if (!taken) continue;
+      const world = side === 'coast' ? viewCoast(state.coast) : viewReef(state.reef);
       this.places.get(side)?.keeper.send({
         type: 'beat',
         beat: state.beat,
-        world: side === 'coast' ? viewCoast(state.coast) : viewReef(state.reef),
+        world,
         events: taken.events,
         outcomes: outcomes[side],
       });
+      // The scientist is shown exactly what its keeper's screen was just sent, and nothing more.
+      const report = this.agents[side].watch(world, this.guide());
+      if (report) this.places.get(side)?.keeper.send({ type: 'notebook', report });
     }
   }
 }

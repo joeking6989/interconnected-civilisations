@@ -1,4 +1,5 @@
 import type { FromKeeper, ToKeeper } from '@holobiont/protocol';
+import { HOME_GUIDE, type Guide } from '@holobiont/scientist';
 import { tideFamily } from '@holobiont/rules';
 import { audit, balance, canonical, stepLink, type LinkState, type Side } from '@holobiont/simulation';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,9 +16,11 @@ const PUMP = { kind: 'current', from: { x: east.x, y: east.y - 200 }, to: { x: e
 let store: Store;
 let pair: string;
 let room: Room;
+let guide: Guide;
 
 beforeEach(() => {
   vi.useFakeTimers();
+  guide = HOME_GUIDE;
   store = new Store(':memory:');
   pair = store.claim(store.open('coast').seat)?.pair as string;
   room = open();
@@ -29,7 +32,14 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const open = () => new Room(pair, store, BEAT, () => {});
+const open = () =>
+  new Room(
+    pair,
+    store,
+    BEAT,
+    () => guide,
+    () => {},
+  );
 /** Real keepers speak up at least once a second or two, even with nothing new to say. */
 const alive = new Set<() => void>();
 function beats(n: number): void {
@@ -298,6 +308,50 @@ describe('the exchange, through the server', () => {
     const words = (side: typeof coast) => JSON.stringify(side.heard);
     expect(words(coast)).not.toMatch(/kelp|nursery|spring|"seed"|"~|transfer|due|settled/);
     expect(words(reef)).not.toMatch(/skiff|cistern|lamp|"seed"|"~|transfer|due|settled/);
+  });
+});
+
+describe("each keeper's own scientist, on the server", () => {
+  const reports = (keeper: ReturnType<typeof arrive>) =>
+    keeper.heard.flatMap((message) => (message.type === 'notebook' ? [message.report] : []));
+
+  it('predicts, scores and remembers across a restart, from that keeper alone', () => {
+    const coast = arrive('coast');
+    beats(150);
+    const last = reports(coast).at(-1);
+    expect(last?.tests.length).toBeGreaterThanOrEqual(3);
+    room.stop();
+    alive.clear();
+    const again = arrive('coast', (room = open()));
+    expect(reports(again)[0]?.tests).toEqual(last?.tests);
+    // Nobody has sat in the other seat, so the other scientist has seen nothing.
+    expect(store.notebook(pair, 'reef').memory?.beats ?? []).toEqual([]);
+    expect(JSON.stringify(reports(again))).not.toMatch(/reef|seed|transfer|kelp/);
+  });
+
+  it('does what its keeper says, and never acts for them', () => {
+    const coast = arrive('coast');
+    beats(100);
+    const before = store.transfers(pair).length;
+    coast.say({ type: 'notebook', order: { kind: 'accept', experiment: 'signal' } });
+    beats(30);
+    expect(reports(coast).some((report) => report?.trying === 'signal')).toBe(true);
+    expect(store.transfers(pair)).toHaveLength(before);
+    coast.say({ type: 'notebook', order: { kind: 'watch', on: false } });
+    beats(30);
+    expect(reports(coast).at(-1)).toBeNull();
+    expect(store.notebook(pair, 'coast')).toEqual({ watching: false, memory: null });
+  });
+
+  it('tests everything again when the field guide changes', () => {
+    const coast = arrive('coast');
+    beats(150);
+    const tests = reports(coast).at(-1)?.tests.length;
+    guide = { ...HOME_GUIDE, version: '1.1.0', partsOfTide: 4 };
+    beats(1);
+    expect(reports(coast).at(-1)).toMatchObject({ outdated: tests, verdict: 'watching', guide });
+    beats(40);
+    expect(reports(coast).at(-1)?.tests.at(-1)?.guide).toBe('1.1.0');
   });
 });
 

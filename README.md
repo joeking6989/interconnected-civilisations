@@ -16,6 +16,9 @@ npm run check    # types, lint, tests, build
 npm start        # serve the finished build on http://127.0.0.1:8787
 ```
 
+A test copy runs at https://holobiont.onrender.com. It sleeps when nobody is there, so the first visit can take a
+minute, and shared worlds are lost when it sleeps.
+
 `GET /health` reports the version and the exact commit that was built. `GET /ready` says whether the server can keep
 shared worlds. Settings are listed in `.env.example`. Shared worlds are kept in one SQLite file, which one server process
 may use at a time.

@@ -1,4 +1,5 @@
 import type { Reveal } from '@holobiont/reveal';
+import { HOME_GUIDE, type Guide } from '@holobiont/scientist';
 import type { Side } from '@holobiont/simulation';
 import { Sound } from './audio';
 import { Coach } from './coach';
@@ -33,6 +34,8 @@ export class Game implements Listener {
   private solo = true;
   /** Seats that have already had their opening hint. */
   private readonly told = new Set<Side>();
+
+  private guide: Guide = HOME_GUIDE;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -80,6 +83,7 @@ export class Game implements Listener {
     this.world.session.drop();
     this.hud.clear();
     this.world = this.open(side);
+    this.world.notebook.adopt(this.guide);
     this.coach = new Coach(this.world);
     for (const world of Object.values(this.worlds) as World[]) world.session.listener = null;
     this.world.session.listener = this;
@@ -103,6 +107,12 @@ export class Game implements Listener {
     if (this.told.has(side)) return;
     this.told.add(side);
     this.hud.say(TRY[side], 10);
+  }
+
+  /** Gives both scientists the newest field guide. */
+  adopt(guide: Guide): void {
+    this.guide = guide;
+    this.world.notebook.adopt(guide);
   }
 
   playHosted(side: Side, host: (session: Session) => Host): void {

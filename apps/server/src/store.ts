@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { DeedOutcome } from '@holobiont/protocol';
+import type { Memory } from '@holobiont/scientist';
 import type { Recording, Reveal } from '@holobiont/reveal';
 import {
   createLink,
@@ -41,11 +42,20 @@ const SCHEMA = `
     pair TEXT NOT NULL REFERENCES pairs ON DELETE CASCADE, side TEXT NOT NULL, id TEXT NOT NULL,
     outcome TEXT NOT NULL, PRIMARY KEY (pair, side, id)
   ) STRICT, WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS notebooks (
+    pair TEXT NOT NULL REFERENCES pairs ON DELETE CASCADE, side TEXT NOT NULL,
+    watching INTEGER NOT NULL, memory TEXT, PRIMARY KEY (pair, side)
+  ) STRICT, WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS transfers (
     pair TEXT NOT NULL REFERENCES pairs ON DELETE CASCADE, id INTEGER NOT NULL,
     route TEXT NOT NULL, place TEXT NOT NULL, grains INTEGER NOT NULL,
     sent INTEGER NOT NULL, due INTEGER NOT NULL, ended TEXT, PRIMARY KEY (pair, id)
   ) STRICT, WITHOUT ROWID;`;
+
+export interface SavedNotebook {
+  readonly watching: boolean;
+  readonly memory: Memory | null;
+}
 
 export interface Seat {
   readonly pair: string;
@@ -244,6 +254,22 @@ export class Store {
         .all(pair)
         .map(({ coast, reef }) => ({ coast: read(coast), reef: read(reef) })),
     };
+  }
+
+  /** A keeper's notebook. Forgetting it, or turning it off, leaves nothing behind but the choice. */
+  saveNotebook(pair: string, side: Side, { watching, memory }: SavedNotebook): void {
+    this.db
+      .prepare('INSERT OR REPLACE INTO notebooks VALUES (?, ?, ?, ?)')
+      .run(pair, side, Number(watching), memory && JSON.stringify(memory));
+  }
+
+  notebook(pair: string, side: Side): SavedNotebook {
+    const row = this.db
+      .prepare('SELECT watching, memory FROM notebooks WHERE pair = ? AND side = ?')
+      .get(pair, side);
+    if (!row) return { watching: true, memory: null };
+    const memory = typeof row.memory === 'string' ? (JSON.parse(row.memory) as Memory) : null;
+    return { watching: row.watching === 1, memory };
   }
 
   sweep(): void {

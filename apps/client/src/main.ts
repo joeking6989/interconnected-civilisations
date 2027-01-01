@@ -4,10 +4,25 @@ import '@fontsource/josefin-sans/latin-600.css';
 import './style.css';
 import { openFrontDoor } from './front';
 import { Game } from './game';
+import { showMenu } from './menu';
+import { currentGuide } from './remote';
 
 const canvas = document.getElementById('sea') as HTMLCanvasElement;
 const seed = new URLSearchParams(location.search).get('seed') ?? crypto.randomUUID();
-const game = new Game(canvas, seed);
+
+/** Without 3D graphics there is no game, so say that plainly and not with an empty screen. */
+function start(): Game {
+  try {
+    return new Game(canvas, seed);
+  } catch (error) {
+    showMenu(
+      'This browser has 3D graphics turned off, so the game cannot be drawn. Turn on graphics acceleration in its settings, or open this page in another browser.',
+      [{ title: 'Try again', press: () => location.reload() }],
+    );
+    throw error;
+  }
+}
+const game = start();
 
 canvas.addEventListener('pointerdown', (event) => {
   if (!event.isPrimary) return;
@@ -35,6 +50,7 @@ reframe.observe(header);
 reframe.observe(panel);
 
 openFrontDoor(game);
+void currentGuide().then((guide) => guide && game.adopt(guide));
 
 const soundButton = document.getElementById('sound') as HTMLButtonElement;
 const soundIsOn = () => soundButton.getAttribute('aria-pressed') === 'true';

@@ -3,6 +3,7 @@ import { CLOSED, MAX_MESSAGE_BYTES, type ToKeeper } from '@holobiont/protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { createApp, type App } from '../../apps/server/src/app';
+import { Library } from '../../apps/server/src/library';
 import { Store } from '../../apps/server/src/store';
 
 const BEAT_MS = 20;
@@ -12,8 +13,9 @@ let site: string;
 
 beforeEach(async () => {
   store = new Store(':memory:');
+  const library = new Library('unused', async () => null);
   const build = { version: '1.2.3', sha: 'abc' };
-  app = createApp({ clientDir: 'nowhere', build, store, beatMs: BEAT_MS, mostPairs: 3 });
+  app = createApp({ clientDir: 'nowhere', build, store, library, beatMs: BEAT_MS, mostPairs: 3 });
   await new Promise<void>((done) => app.server.listen(0, '127.0.0.1', done));
   site = `127.0.0.1:${(app.server.address() as AddressInfo).port}`;
 });

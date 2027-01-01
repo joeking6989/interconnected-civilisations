@@ -16,8 +16,8 @@ export async function openPage(context, url) {
   const problems = [];
   page.on('pageerror', (error) => problems.push(error.message));
   page.on('console', (message) => {
-    // The page asks whether its server can share worlds. The dev server cannot, and says so with a 404.
-    const asked = message.location().url.endsWith('/ready');
+    // The page asks its server about sharing and the field guide. The dev server has neither, and says so with a 404.
+    const asked = /\/(ready|api\/guide)$/.test(message.location().url);
     if (message.type() === 'error' && !asked) problems.push(message.text());
   });
   await page.goto(url);

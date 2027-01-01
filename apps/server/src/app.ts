@@ -3,6 +3,7 @@ import { stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { JOIN_REQUEST, OPEN_REQUEST, type SeatReply } from '@holobiont/protocol';
+import type { Library } from './library';
 import { Limits } from './limit';
 import { isOwnSite, Play } from './play';
 import type { Store } from './store';
@@ -17,6 +18,7 @@ export interface AppOptions {
   readonly build: BuildInfo;
   readonly store: Store;
   readonly beatMs: number;
+  readonly library: Pick<Library, 'current'>;
   /** Most pairs kept at once. Beyond this, opening another is refused. */
   readonly mostPairs?: number;
 }
@@ -64,8 +66,8 @@ export interface App {
   close(): void;
 }
 
-export function createApp({ clientDir, build, store, beatMs, mostPairs = 500 }: AppOptions): App {
-  const play = new Play(store, beatMs, mostPairs * 2);
+export function createApp({ clientDir, build, store, beatMs, library, mostPairs = 500 }: AppOptions): App {
+  const play = new Play(store, beatMs, mostPairs * 2, () => library.current.guide);
   const limits = new Limits(20, 0.2);
   const root = normalize(clientDir + sep);
   const server = createServer((req, res) => {
@@ -86,6 +88,7 @@ export function createApp({ clientDir, build, store, beatMs, mostPairs = 500 }: 
         return sendJson(res, 400, { error: 'path' });
       }
       if (path === '/health') return sendJson(res, 200, { status: 'ok', ...build });
+      if (path === '/api/guide') return sendJson(res, 200, library.current);
       if (path === '/ready') {
         const { healthy } = store;
         return sendJson(res, healthy ? 200 : 503, { ready: healthy });

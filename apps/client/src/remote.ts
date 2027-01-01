@@ -1,9 +1,11 @@
 import type { Reveal } from '@holobiont/reveal';
-import type { FromKeeper, SeatReply, ToKeeper } from '@holobiont/protocol';
+import { readGuide, type Guide } from '@holobiont/scientist';
+import type { FromKeeper, GuideReply, SeatReply, ToKeeper } from '@holobiont/protocol';
 import { CLOSED } from '@holobiont/protocol/codes';
 import { tideFamily } from '@holobiont/rules';
 import type { Side } from '@holobiont/simulation';
 import type { Host } from './host';
+import type { Notebook, RemoteAgent } from './notebook';
 import type { Session, WorldEvent, WorldState } from './session';
 
 const KEY = 'holobiont.seat';
@@ -40,6 +42,16 @@ export async function canShare(): Promise<boolean> {
     return reply.ok && (await reply.json()).ready === true;
   } catch {
     return false;
+  }
+}
+
+/** The field guide the server's scientists are using, so the one on this device can work from the same one. */
+export async function currentGuide(): Promise<Guide | null> {
+  try {
+    const reply = await fetch('api/guide', { headers: { accept: 'application/json' } });
+    return reply.ok ? readGuide(JSON.stringify(((await reply.json()) as GuideReply).guide)) : null;
+  } catch {
+    return null;
   }
 }
 
@@ -80,6 +92,11 @@ export class RemoteHost implements Host {
   private quiet = 0;
   private shown = 'null';
   private stopped = false;
+  /** This keeper's scientist, which runs beside their world on the server. */
+  private readonly agent: RemoteAgent = {
+    report: null,
+    order: (order) => this.send({ type: 'notebook', order }),
+  };
   /** Sent but not answered. Each keeps its id, so sending it again cannot do it twice. */
   private readonly waiting = new Map<string, Deed>();
 
@@ -87,7 +104,9 @@ export class RemoteHost implements Host {
     private readonly seat: Seat,
     private readonly session: Session,
     private readonly line: Line,
+    private readonly notebook: Notebook,
   ) {
+    notebook.follow(this.agent);
     this.connect();
     document.addEventListener('visibilitychange', this.look);
   }
@@ -152,6 +171,9 @@ export class RemoteHost implements Host {
         this.waiting.delete(message.outcome.id);
         session.listener?.hear([], message.outcome.reason ? [message.outcome.reason] : []);
         return;
+      case 'notebook':
+        this.agent.report = message.report;
+        return this.notebook.refresh();
       case 'asked':
         return this.line.asked();
       case 'revealed':
@@ -197,6 +219,7 @@ export class RemoteHost implements Host {
 
   stop(): void {
     this.stopped = true;
+    this.notebook.follow(null);
     clearTimeout(this.retry);
     document.removeEventListener('visibilitychange', this.look);
     this.socket?.close(1000);

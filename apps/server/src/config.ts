@@ -4,6 +4,8 @@ export interface ServerConfig {
   readonly port: number;
   /** Where shared worlds are kept. */
   readonly dataFile: string;
+  /** The one file the agent may read through the GitHub connector. */
+  readonly guide: { readonly repo: string; readonly path: string; readonly ref: string };
 }
 
 /** Reads settings from the environment. Throws on anything malformed, so a bad deploy never starts. */
@@ -23,5 +25,16 @@ export function readConfig(env: Record<string, string | undefined>): ServerConfi
   }
   const dataFile = env.DATA_FILE ?? 'data/holobiont.sqlite';
   if (dataFile.trim() === '') throw new Error('DATA_FILE must name a file');
-  return { mode, host, port, dataFile };
+  const guide = {
+    repo: env.GUIDE_REPO ?? 'joeking6989/interconnected-civilisations',
+    path: env.GUIDE_PATH ?? 'packages/scientist/guide/local-ecology.json',
+    ref: env.GUIDE_REF ?? 'main',
+  };
+  if (!/^[\w.-]+\/[\w.-]+$/.test(guide.repo)) throw new Error('GUIDE_REPO must look like owner/name');
+  for (const name of ['path', 'ref'] as const) {
+    if (!/^[\w./-]+$/.test(guide[name]) || guide[name].includes('..')) {
+      throw new Error(`GUIDE_${name.toUpperCase()} is not valid`);
+    }
+  }
+  return { mode, host, port, dataFile, guide };
 }
