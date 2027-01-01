@@ -1,6 +1,6 @@
 import type { Reveal } from '@holobiont/reveal';
 import { readGuide, type Guide } from '@holobiont/scientist';
-import type { FromKeeper, GuideReply, SeatReply, ToKeeper } from '@holobiont/protocol';
+import type { FromKeeper, GuideReply, RegionsReply, SeatReply, ToKeeper } from '@holobiont/protocol';
 import { CLOSED } from '@holobiont/protocol/codes';
 import { tideFamily } from '@holobiont/rules';
 import { SIDES, type Legacy, type Side } from '@holobiont/simulation';
@@ -55,6 +55,12 @@ export async function currentGuide(): Promise<Guide | null> {
   }
 }
 
+/** What the worlds without any people in them are doing, and roughly how many others there are. */
+export async function readRegions(): Promise<RegionsReply | null> {
+  const reply = await fetch('api/regions', { headers: { accept: 'application/json' } }).catch(() => null);
+  return reply?.ok ? ((await reply.json()) as RegionsReply) : null;
+}
+
 async function ask(path: string, body: object): Promise<SeatReply | null> {
   const headers = { 'Content-Type': 'application/json' };
   const reply = await fetch(path, { method: 'POST', headers, body: JSON.stringify(body) }).catch(() => null);
@@ -64,12 +70,16 @@ async function ask(path: string, body: object): Promise<SeatReply | null> {
   return seat;
 }
 export const openPair = (side: Side) => ask('api/pairs', { side, consent: true });
+/** Opens a world beside one that a machine keeps. */
+export const openBeside = (side: Side) => ask('api/pairs', { side, consent: true, beside: 'machine' });
 export const joinPair = (invite: string) => ask('api/join', { invite, consent: true });
 
 type Deed = Extract<FromKeeper, { type: 'deed' }>;
 
 /** What can go wrong, or right, with a connection. */
 export interface Line {
+  /** Some other world here is kept by a machine. Said every time, before anything else happens. */
+  beside(machines: readonly Side[]): void;
   /** The server moved on while this keeper was out of reach. */
   resumed(missed: number): void;
   lost(): void;
@@ -155,6 +165,7 @@ export class RemoteHost implements Host {
     const { session } = this;
     switch (message.type) {
       case 'welcome': {
+        if (message.machines.length > 0) this.line.beside(message.machines);
         const missed = this.beat < 0 ? 0 : message.beat - this.beat;
         // A lower beat means the seat now opens a newer pair of worlds.
         if (this.beat < 0 || missed !== 0) session.reset(message.world as WorldState);

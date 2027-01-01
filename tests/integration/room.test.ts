@@ -387,7 +387,7 @@ describe('a change of laws', () => {
     expect(before).toBeGreaterThan(0);
     const saved = JSON.stringify({ coast: { ruleHash: 'an older law' } });
     (store as unknown as { db: DatabaseSync }).db
-      .prepare('INSERT INTO pairs (id, state, touched) VALUES (?, ?, ?)')
+      .prepare(`INSERT INTO pairs (id, state, touched, machines) VALUES (?, ?, ?, '[]')`)
       .run('old', saved, Date.now());
     store.sweep();
     expect(store.pairs).toBe(before);

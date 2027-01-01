@@ -45,6 +45,8 @@ export class Game implements Listener {
   private readonly told = new Set<Side>();
 
   private guide: Guide = HOME_GUIDE;
+  /** Said after the night in the heading for as long as a machine is next door. */
+  private company = '';
   /** The mark to keep if another season begins. */
   private keeping: number | null = null;
 
@@ -77,6 +79,11 @@ export class Game implements Listener {
     return (this.worlds.leaf ??= new LeafWorld(this.seed));
   }
 
+  /** Opens a page from a menu, with no world waiting behind it. */
+  showPage(label: string, body: readonly Node[]): void {
+    fill(label, body, () => this.putAway());
+  }
+
   /** Opens something to read. A solo world waits while it is open. A shared one cannot. */
   private read(show: (close: () => void) => void): void {
     this.world.session.paused = this.solo;
@@ -99,7 +106,9 @@ export class Game implements Listener {
             text('h3', 'Another season'),
             text(
               'p',
-              "If they ask for one too, you will share your weather again. You won't be told if they don't.",
+              this.company === ''
+                ? "If they ask for one too, you will share your weather again. You won't be told if they don't."
+                : 'The machine will always have another.',
             ),
             ...handOnPage(side, desk, notebook.journal, ({ legacy, mark }) => {
               this.keeping = mark;
@@ -110,6 +119,11 @@ export class Game implements Listener {
         : [];
       fill('What passed between', [...revealPage(reveal), ...more], close);
     });
+  }
+
+  /** Says for the rest of the visit that a machine keeps the world next door. */
+  besideMachine(): void {
+    this.company = ', beside a machine';
   }
 
   /** The other keeper asked as well, so a new pair of worlds is opening. */
@@ -184,6 +198,7 @@ export class Game implements Listener {
 
   /** Leaves whatever is being played. The world stays on screen behind the menu. */
   stop(): void {
+    this.company = '';
     this.putAway();
     this.host?.stop?.();
     this.host = null;
@@ -295,7 +310,11 @@ export class Game implements Listener {
     world.draw(guide, milliseconds);
     if (host) {
       const readout = world.readout(guide);
-      this.hud.update(world.session.state, { ...readout, actions: this.actions(readout) }, !coach.reading);
+      this.hud.update(
+        world.session.state,
+        { ...readout, title: readout.title + this.company, actions: this.actions(readout) },
+        !coach.reading,
+      );
       const hint = world.session.paused ? null : world.hint();
       if (hint) this.hud.murmur(hint);
     }

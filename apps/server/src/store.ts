@@ -25,7 +25,8 @@ export const LIFETIME = { invite: DAY, seat: 7 * DAY, pair: 14 * DAY };
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS pairs (
-    id TEXT PRIMARY KEY, state TEXT NOT NULL, touched INTEGER NOT NULL, cut INTEGER, reveal TEXT
+    id TEXT PRIMARY KEY, state TEXT NOT NULL, touched INTEGER NOT NULL, cut INTEGER, reveal TEXT,
+    machines TEXT NOT NULL
   ) STRICT;
   CREATE TABLE IF NOT EXISTS seats (
     token TEXT PRIMARY KEY, pair TEXT NOT NULL REFERENCES pairs ON DELETE CASCADE,
@@ -85,7 +86,7 @@ const secret = () => randomBytes(32).toString('base64url');
 /** Only hashes are stored, so reading the database does not let anyone take a seat. */
 const hashed = (value: string) => createHash('sha256').update(value).digest('hex');
 /** Raised whenever a table changes shape. Shared worlds are short-lived, so an older file is emptied, not converted. */
-const SHAPE = 3;
+const SHAPE = 4;
 
 /** The only thing that touches the database. One process at a time may own the file. */
 export class Store {
@@ -135,8 +136,31 @@ export class Store {
     return this.db.prepare('SELECT 1 AS ok').get()?.ok === 1;
   }
 
+  /** Pairs open now, among people and beside machines. */
+  get regions(): { people: number; besideMachines: number } {
+    const row = this.db.prepare(`SELECT count(*) AS n, sum(machines <> '[]') AS beside FROM pairs`).get();
+    const besideMachines = Number(row?.beside ?? 0);
+    return { people: Number(row?.n) - besideMachines, besideMachines };
+  }
+
   get pairs(): number {
     return Number(this.db.prepare('SELECT count(*) AS n FROM pairs').get()?.n);
+  }
+
+  /** Opens a world beside one kept by a machine. There is nobody to invite, and it can never become a shared one. */
+  openBeside(side: Side): { seat: string } {
+    const seat = secret();
+    this.together(() => {
+      const id = this.create(createLink(randomUUID()), [side === 'coast' ? 'reef' : 'coast']);
+      this.seat(seat, id, side);
+    });
+    return { seat };
+  }
+
+  /** Which worlds of a pair a machine keeps. */
+  machines(pair: string): Side[] {
+    const row = this.db.prepare('SELECT machines FROM pairs WHERE id = ?').get(pair);
+    return row ? (JSON.parse(String(row.machines)) as Side[]) : [];
   }
 
   /** Opens linked worlds and seats whoever asked. Each other seat waits behind its own one-use invite. */
@@ -245,10 +269,10 @@ export class Store {
     for (const { id, end } of settled) update.run(end, pair, id);
   }
 
-  /** How many people have a seat here. One alone still waits for a second. */
+  /** How many people have to agree. One alone still waits for a second, unless the second is a machine. */
   private seated(pair: string): number {
     return Math.max(
-      2,
+      this.machines(pair).length > 0 ? 1 : 2,
       Number(this.db.prepare('SELECT count(*) AS n FROM seats WHERE pair = ?').get(pair)?.n),
     );
   }
@@ -290,18 +314,18 @@ export class Store {
         season: this.load(pair).coast.season + 1,
         legacies: { coast: of('coast'), reef: of('reef'), sky: null, leaf: null },
       };
-      const next = this.create(createLink(randomUUID(), terms));
+      const next = this.create(createLink(randomUUID(), terms), this.machines(pair));
       this.db.prepare('UPDATE seats SET pair = ? WHERE pair = ?').run(next, pair);
       this.db.prepare('DELETE FROM pairs WHERE id = ?').run(pair);
       return true;
     });
   }
 
-  private create(state: LinkState): string {
+  private create(state: LinkState, machines: readonly Side[] = []): string {
     const id = randomUUID();
     this.db
-      .prepare('INSERT INTO pairs (id, state, touched) VALUES (?, ?, ?)')
-      .run(id, JSON.stringify(state), this.now());
+      .prepare('INSERT INTO pairs (id, state, touched, machines) VALUES (?, ?, ?, ?)')
+      .run(id, JSON.stringify(state), this.now(), JSON.stringify(machines));
     return id;
   }
 

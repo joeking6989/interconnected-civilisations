@@ -144,6 +144,8 @@ export type ToKeeper =
       readonly beat: number;
       /** Whether this world still shares its weather. */
       readonly sharing: boolean;
+      /** Which other worlds here are kept by machines. Empty when everybody else is a person. */
+      readonly machines: readonly Side[];
       readonly world: CoastView | ReefView | SkyView | LeafView;
     }
   | {
@@ -175,8 +177,32 @@ export interface GuideReply {
   readonly readAt: string | null;
 }
 
-export const OPEN_REQUEST = z.strictObject({ side: z.enum(SIDES), consent: z.literal(true) });
+export const OPEN_REQUEST = z.strictObject({
+  side: z.enum(SIDES),
+  consent: z.literal(true),
+  /** Who keeps the other side. People, by invite, unless somebody has asked for a machine by name. */
+  beside: z.enum(['people', 'machine']).default('people'),
+});
 export const JOIN_REQUEST = z.strictObject({ invite: code, consent: z.literal(true) });
+/** How many pairs are open, said roughly enough that nobody can tell when one person comes or goes. */
+export type Band = 'none' | 'under ten' | 'under a hundred' | 'a hundred or more';
+/** The worlds kept only by machines. */
+export interface ColonyReply {
+  readonly crossed: number;
+  readonly worlds: readonly {
+    readonly side: Side;
+    readonly nights: number;
+    readonly homes: number;
+    readonly lit: number;
+  }[];
+}
+/** The three kinds of place there are. Every pair belongs to one, for good. */
+export interface RegionsReply {
+  readonly people: Band;
+  readonly besideMachines: Band;
+  readonly machinesOnly: ColonyReply;
+}
+
 /** `invite` is only there for whoever opened the pair. */
 export interface SeatReply {
   readonly seat: string;

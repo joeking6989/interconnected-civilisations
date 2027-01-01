@@ -26,6 +26,9 @@ await page.evaluate(async (pilot) => {
   };
 }, `/@fs${process.cwd()}/tests/support/${side}-pilot.ts`);
 await page.mouse.move(Number(width) / 2, Number(height) / 2);
+/** A card can come up between looking and pressing. Then the press is simply tried again next time round. */
+const SOON = { timeout: 1500 };
+const MISSED = () => {};
 let down = false;
 let seen = null;
 const until = Date.now() + 15 * 60_000;
@@ -61,11 +64,12 @@ while (Date.now() < until) {
     if (wants.includes('curl')) {
       await page.mouse.up();
       down = false;
-      await page.locator('#actions button', { hasText: 'Curl' }).click();
+      await page.locator('#actions button', { hasText: 'Curl' }).click(SOON).catch(MISSED);
       await page.mouse.move(Number(width) / 2, Number(height) / 2);
     }
   }
-  if (wants.includes('drop-water')) await page.locator('#actions button', { hasText: 'Drop water' }).click();
+  if (wants.includes('drop-water'))
+    await page.locator('#actions button', { hasText: 'Drop water' }).click(SOON).catch(MISSED);
   await page.waitForTimeout(side === 'sky' ? 120 : 60);
 }
 if (Date.now() >= until) problems.push('ran out of time');

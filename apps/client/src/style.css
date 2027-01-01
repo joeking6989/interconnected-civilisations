@@ -91,6 +91,10 @@ button:focus-visible {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+#tide-name {
+  max-width: 34vw;
+  line-height: 1.2;
+}
 #tide-track {
   position: relative;
   flex: 1;

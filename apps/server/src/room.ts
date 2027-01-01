@@ -8,6 +8,7 @@ import type {
   SkyHand,
   ToKeeper,
 } from '@holobiont/protocol';
+import { MACHINES } from '@holobiont/keepers';
 import { CLOSED } from '@holobiont/protocol/codes';
 import { tideFamily, type RouteName } from '@holobiont/rules';
 import {
@@ -76,6 +77,7 @@ export class Room {
   private timer: NodeJS.Timeout | null = null;
   private nextBeat = 0;
   private link: LinkState;
+  private readonly machines: readonly Side[];
   /** Each keeper's own scientist. Neither is ever handed anything from the other side. */
   private readonly agents: Record<Side, Agent>;
 
@@ -87,6 +89,7 @@ export class Room {
     private readonly onEmpty: () => void,
   ) {
     this.link = store.load(pair);
+    this.machines = store.machines(pair);
     const agent = (side: Side) => new Agent(pair, side, store, guide());
     this.agents = { coast: agent('coast'), reef: agent('reef'), sky: agent('sky'), leaf: agent('leaf') };
   }
@@ -104,6 +107,7 @@ export class Room {
       side,
       beat: this.link.beat,
       sharing: this.link.open,
+      machines: this.machines,
       world: seenBy(side, this.link),
     });
     keeper.send({ type: 'notebook', report: this.agents[side].report });
@@ -240,11 +244,21 @@ export class Room {
   private intents(
     side: Side,
   ): ((CoastHand | ReefHand | SkyHand | LeafHand | Deed['deed']) & { id: string })[] | null {
+    if (this.machines.includes(side)) return this.machineIntents(side);
     const place = this.places.get(side);
     if (!place || Date.now() - place.heard > this.silence(side)) return null;
     const deeds = place.deeds.splice(0).map(({ id, deed }) => ({ ...deed, id }));
     // Colons cannot appear in a keeper's own ids, so a hand can never be mistaken for a deed.
     return [...deeds, ...(place.hand ? [{ ...place.hand, id: `hand:${this.link.beat}` }] : [])];
+  }
+
+  /** A machine is shown what a person in its seat would be shown, and nothing else. */
+  private machineIntents(side: Side): ReturnType<Room['intents']> {
+    const decide = MACHINES[side] as (view: ReturnType<typeof seenBy>) => Deed['deed'][];
+    return decide(seenBy(side, this.link)).map((action, i) => ({
+      ...action,
+      id: `hand:${this.link.beat}:${i}`,
+    }));
   }
 
   private beat(): void {
@@ -285,7 +299,7 @@ export class Room {
 
     for (const side of SIDES) {
       const taken = step[side];
-      if (!taken) continue;
+      if (!taken || this.machines.includes(side)) continue;
       const world = seenBy(side, state);
       this.places.get(side)?.keeper.send({
         type: 'beat',

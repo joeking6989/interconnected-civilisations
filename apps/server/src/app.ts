@@ -2,7 +2,14 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
-import { JOIN_REQUEST, OPEN_REQUEST, type SeatReply } from '@holobiont/protocol';
+import {
+  JOIN_REQUEST,
+  OPEN_REQUEST,
+  type Band,
+  type RegionsReply,
+  type SeatReply,
+} from '@holobiont/protocol';
+import { Colony } from './colony';
 import type { Library } from './library';
 import { Limits } from './limit';
 import { isOwnSite, Play } from './play';
@@ -60,6 +67,9 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
   }
 }
 
+const band = (pairs: number): Band =>
+  pairs === 0 ? 'none' : pairs < 10 ? 'under ten' : pairs < 100 ? 'under a hundred' : 'a hundred or more';
+
 /** Closes the seats as well as the server, so nothing is left ticking. */
 export interface App {
   readonly server: Server;
@@ -69,6 +79,11 @@ export interface App {
 export function createApp({ clientDir, build, store, beatMs, library, mostPairs = 500 }: AppOptions): App {
   const play = new Play(store, beatMs, mostPairs * 2, () => library.current.guide);
   const limits = new Limits(20, 0.2);
+  const colony = new Colony('colony', beatMs);
+  const regions = (): RegionsReply => {
+    const { people, besideMachines } = store.regions;
+    return { people: band(people), besideMachines: band(besideMachines), machinesOnly: colony.look() };
+  };
   const root = normalize(clientDir + sep);
   const server = createServer((req, res) => {
     void handle().catch(() => {
@@ -88,6 +103,7 @@ export function createApp({ clientDir, build, store, beatMs, library, mostPairs 
         return sendJson(res, 400, { error: 'path' });
       }
       if (path === '/health') return sendJson(res, 200, { status: 'ok', ...build });
+      if (path === '/api/regions') return sendJson(res, 200, regions());
       if (path === '/api/guide') return sendJson(res, 200, library.current);
       if (path === '/ready') {
         const { healthy } = store;
@@ -118,6 +134,7 @@ export function createApp({ clientDir, build, store, beatMs, library, mostPairs 
     server,
     close() {
       play.close();
+      colony.stop();
       server.close();
     },
   };
@@ -137,7 +154,9 @@ export function createApp({ clientDir, build, store, beatMs, library, mostPairs 
     const wanted = OPEN_REQUEST.safeParse(body);
     if (!wanted.success) return sendJson(res, 400, { error: 'request' });
     if (store.pairs >= mostPairs) return sendJson(res, 503, { error: 'full' });
-    const { side } = wanted.data;
+    const { side, beside } = wanted.data;
+    if (beside === 'machine')
+      return sendJson(res, 201, { ...store.openBeside(side), side } satisfies SeatReply);
     return sendJson(res, 201, { ...store.open(side), side } satisfies SeatReply);
   }
 }

@@ -21,7 +21,7 @@ import {
 } from '@holobiont/simulation';
 import { decide } from '../support/coast-pilot';
 import { decideReef } from '../support/reef-pilot';
-import { tendTown } from '../support/town-pilot';
+import { tendTown } from '@holobiont/keepers';
 
 const { beatsPerTide, coast: law, reef, town: rules } = tideFamily;
 

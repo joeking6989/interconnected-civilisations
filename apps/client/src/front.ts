@@ -1,8 +1,18 @@
 import type { Side } from '@holobiont/simulation';
 import { hasGraduated } from './coach';
 import type { Game } from './game';
+import { regionsPage } from './regions';
 import { hideMenu, isShowing, showMenu } from './menu';
-import { canShare, joinPair, openPair, RemoteHost, savedSeat, type Seat } from './remote';
+import {
+  canShare,
+  joinPair,
+  openBeside,
+  openPair,
+  readRegions,
+  RemoteHost,
+  savedSeat,
+  type Seat,
+} from './remote';
 
 const WORLDS: Record<Side, { title: string; note: string }> = {
   coast: { title: 'Keep the lighthouse', note: 'Guide the supply boats home through the fog' },
@@ -99,8 +109,39 @@ export function openFrontDoor(game: Game): void {
       { title: 'Share my reef', press: () => void share('reef') },
       { title: 'Share my sky', press: () => void share('sky') },
       { title: 'Share my leaf', press: () => void share('leaf') },
+      { title: 'Other kinds of neighbour', note: 'Machines, and only machines', press: machines },
       { title: 'Back', press: home },
     ]);
+  }
+
+  function machines(): void {
+    const beside = async (side: Side) => {
+      const opened = await openBeside(side);
+      if (opened) takeSeat(opened);
+      else trouble("That didn't work. Try again in a minute.");
+    };
+    showMenu(
+      'The world next to yours can be kept by a machine. It follows fixed rules, sees only what a person there would ' +
+        'see, and never learns. You will be told it is a machine the whole time.',
+      [
+        { title: 'My lighthouse, its reef', press: () => void beside('coast') },
+        { title: 'My reef, its lighthouse', press: () => void beside('reef') },
+        { title: 'My sky, its lighthouse', press: () => void beside('sky') },
+        { title: 'My leaf, its lighthouse', press: () => void beside('leaf') },
+        {
+          title: 'Look in on the machines',
+          note: 'Worlds with no people in them',
+          press: () => void lookIn(),
+        },
+        { title: 'Back', press: offer },
+      ],
+    );
+  }
+
+  async function lookIn(): Promise<void> {
+    const regions = await readRegions();
+    if (regions) game.showPage('Only machines', regionsPage(regions));
+    else trouble("That didn't work. Try again in a minute.");
   }
 
   function invited(invite: string): void {
@@ -136,6 +177,7 @@ export function openFrontDoor(game: Game): void {
           seat,
           session,
           {
+            beside: () => game.besideMachine(),
             resumed: (missed) =>
               game.say(
                 missed > 0 ? 'You are back. Your world sheltered while you were away.' : 'You are back.',
