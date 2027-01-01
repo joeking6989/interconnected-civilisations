@@ -2,8 +2,10 @@ import '@fontsource/barlow/latin-400.css';
 import '@fontsource/barlow/latin-600.css';
 import '@fontsource/josefin-sans/latin-600.css';
 import './style.css';
+import { aboutPage } from './about';
 import { openFrontDoor } from './front';
 import { Game } from './game';
+import { Keys } from './keys';
 import { showMenu } from './menu';
 import { currentGuide } from './remote';
 
@@ -38,6 +40,7 @@ for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
   canvas.addEventListener(end, () => game.lift());
 }
 canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+const keys = new Keys(game, canvas);
 addEventListener('resize', () => game.resize());
 
 // Messages come and go in the header, so only its fixed part counts towards the framing.
@@ -50,6 +53,7 @@ reframe.observe(header);
 reframe.observe(panel);
 
 openFrontDoor(game);
+document.getElementById('about')?.addEventListener('click', () => game.showPage('About', aboutPage()));
 void currentGuide().then((guide) => guide && game.adopt(guide));
 
 const soundButton = document.getElementById('sound') as HTMLButtonElement;
@@ -69,6 +73,7 @@ let last = performance.now();
 function frame(now: number): void {
   const elapsed = now - last;
   last = now;
+  keys.update(elapsed);
   game.update(elapsed);
   requestAnimationFrame(frame);
 }

@@ -2,7 +2,7 @@
   "name": "holobiont",
   "version": "0.1.0",
   "private": true,
-  "description": "Holobiont: two worlds, one weather. A Noct-Tech game.",
+  "description": "Holobiont: four worlds, one weather. A Noct-Tech game.",
   "type": "module",
   "engines": {
     "node": ">=22.13 <23"
@@ -15,7 +15,7 @@
   "scripts": {
     "dev": "vite apps/client",
     "build": "npm run build:client && npm run build:server",
-    "build:client": "vite build apps/client",
+    "build:client": "vite build apps/client && node scripts/squeeze.mjs",
     "build:server": "node scripts/build-server.mjs",
     "start": "node --disable-warning=ExperimentalWarning dist/server/main.js",
     "rules:pin": "prettier --write rules && node scripts/pin-rules.mjs",

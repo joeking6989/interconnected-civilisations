@@ -27,4 +27,5 @@
 | Traders are weather, not people                               | They come from the seed and the town's own needs. Nothing suggests somebody is behind them                        |
 | Another season is offered only after the reveal               | Before it, asking would tell the other keeper that somebody is there                                              |
 | Agreements between keepers are never written into the game    | An agreement is something two people do with light and rain. A button for it would be chat                        |
+| No signed record or blockchain                                | One operator keeps every world, so there is nobody to prove anything to. See `launch.md`                          |
 | The sky and the leaf have no town                             | Nobody lives on a raft but its keeper, and a leaf is too small. Their own night's work is enough                  |

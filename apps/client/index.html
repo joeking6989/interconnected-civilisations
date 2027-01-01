@@ -11,7 +11,13 @@
     <title>Holobiont</title>
   </head>
   <body>
-    <canvas id="sea" aria-label="The world you are keeping"></canvas>
+    <canvas
+      id="sea"
+      tabindex="0"
+      role="application"
+      aria-label="The world you are keeping. Arrow keys move a marker. Hold space to press there."
+    ></canvas>
+    <div id="marker" aria-hidden="true" hidden></div>
     <div id="labels" aria-hidden="true"></div>
 
     <header id="top">
@@ -31,7 +37,7 @@
       <div id="actions"></div>
     </footer>
 
-    <section id="card" role="dialog" aria-live="polite">
+    <section id="card" role="dialog" aria-label="Something to read" aria-live="polite">
       <div></div>
       <button type="button"></button>
     </section>
@@ -42,6 +48,7 @@
       <h1>Holobiont</h1>
       <p></p>
       <nav></nav>
+      <button id="about" type="button">What it keeps, and playing by keyboard</button>
     </section>
 
     <script type="module" src="/src/main.ts"></script>

@@ -26,7 +26,17 @@ function read(data: RawData): unknown {
 /** Seats keepers at `/api/play`. The seat token travels in the first message, never in an address. */
 export class Play {
   private readonly rooms = new Map<string, Room>();
-  private readonly sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
+  private readonly sockets = new WebSocketServer({
+    noServer: true,
+    maxPayload: MAX_MESSAGE_BYTES,
+    // One beat looks a lot like the last, so remembering a little of it makes each one several times smaller to send.
+    perMessageDeflate: {
+      threshold: 256,
+      clientNoContextTakeover: true,
+      serverMaxWindowBits: 13,
+      zlibDeflateOptions: { level: 3, memLevel: 6 },
+    },
+  });
 
   constructor(
     private readonly store: Store,
@@ -47,7 +57,8 @@ export class Play {
 
   private greet(socket: WebSocket): void {
     const late = setTimeout(() => socket.close(CLOSED.refused, 'no hello'), HELLO_WITHIN_MS);
-    socket.on('error', () => socket.terminate());
+    // A message that breaks the rules already closes the socket with the reason, and says so here as well.
+    socket.on('error', () => {});
     socket.once('close', () => clearTimeout(late));
     socket.once('message', (data) => {
       clearTimeout(late);

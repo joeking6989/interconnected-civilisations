@@ -1,3 +1,4 @@
+import { focusWorld } from './page';
 import type { Guide } from './scene/guide';
 import type { WorldEvent } from './session';
 import type { World } from './world';
@@ -61,6 +62,7 @@ export class Coach {
   /** Puts the card away without doing what its button does. */
   dismiss(): void {
     root.classList.remove('on');
+    if (root.contains(document.activeElement)) focusWorld();
     root.inert = true;
     this.waitingForTouch = false;
     this.world.session.paused = false;

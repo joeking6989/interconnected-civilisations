@@ -7,7 +7,7 @@ import { Coach } from './coach';
 import { CoastWorld } from './coast/world';
 import { EverySeatHost, type Host } from './host';
 import { Hud } from './hud';
-import { fill, sheet, text } from './page';
+import { fill, focusWorld, sheet, text } from './page';
 import { ReefWorld } from './reef/world';
 import { revealPage } from './reveal';
 import { LeafWorld } from './leaf/world';
@@ -94,6 +94,7 @@ export class Game implements Listener {
   private putAway(): void {
     if (sheet.hidden) return;
     sheet.hidden = true;
+    focusWorld();
     this.world.session.paused = false;
   }
 

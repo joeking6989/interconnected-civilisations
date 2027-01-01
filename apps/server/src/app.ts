@@ -127,19 +127,26 @@ export function createApp({ clientDir, build, store, beatMs, library, mostPairs 
 
       const file = join(root, path === '/' ? 'index.html' : path);
       if (path.includes('\0') || !file.startsWith(root)) return sendJson(res, 404, { error: 'not found' });
-      const info = await stat(file).catch(() => undefined);
+      // The build leaves a squeezed copy beside anything worth squeezing.
+      const squeezed =
+        /\bgzip\b/.test(req.headers['accept-encoding'] ?? '') &&
+        (await stat(`${file}.gz`).catch(() => undefined))?.isFile();
+      const sent = squeezed ? `${file}.gz` : file;
+      const info = await stat(sent).catch(() => undefined);
       if (!info?.isFile()) return sendJson(res, 404, { error: 'not found' });
 
       res.writeHead(200, {
         ...SECURITY_HEADERS,
         'Content-Type': MIME[extname(file)] ?? 'application/octet-stream',
         'Content-Length': info.size,
+        Vary: 'Accept-Encoding',
+        ...(squeezed && { 'Content-Encoding': 'gzip' }),
         // Vite puts a content hash in every asset name, so those can be cached for good.
         'Cache-Control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
       });
       if (req.method === 'HEAD') res.end();
       else
-        createReadStream(file)
+        createReadStream(sent)
           .on('error', () => res.destroy())
           .pipe(res);
     }
