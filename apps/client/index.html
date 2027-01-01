@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d1a22" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1a22'/%3E%3Cpath d='M16 16 2 7v18z' fill='%23ffe2a6'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23e0ad58'/%3E%3C/svg%3E"
+    />
+    <title>Holobiont</title>
+  </head>
+  <body>
+    <canvas id="sea" aria-label="The world you are keeping"></canvas>
+    <div id="labels" aria-hidden="true"></div>
+
+    <header id="top">
+      <div id="tide">
+        <span id="tide-name"></span>
+        <div id="tide-track"><i id="tide-fill"></i></div>
+        <span id="tide-left"></span>
+        <button id="sound" type="button" aria-pressed="false">Sound off</button>
+        <button id="leave" type="button">Menu</button>
+      </div>
+      <ul id="goals"></ul>
+      <p id="say" role="status" aria-live="polite"></p>
+    </header>
+
+    <footer id="panel">
+      <div id="gauges"></div>
+      <div id="actions"></div>
+    </footer>
+
+    <section id="card" role="dialog" aria-live="polite">
+      <div></div>
+      <button type="button"></button>
+    </section>
+
+    <section id="sheet" role="dialog" hidden></section>
+
+    <section id="title">
+      <h1>Holobiont</h1>
+      <p></p>
+      <nav></nav>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

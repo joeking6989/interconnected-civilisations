@@ -1,0 +1,275 @@
+import { z } from 'zod';
+
+// The page's security policy forbids building code from text, which Zod otherwise tries for speed.
+z.config({ jitless: true });
+
+/** Parts of the reef that can be held back until the player has been taught them. */
+export const REEF_MECHANICS = ['hall', 'silt', 'warmth', 'reserve', 'dive', 'trap'] as const;
+
+/** Parts of the coast that can be held back until the player has been taught them. */
+export const MECHANICS = ['farm', 'heat', 'oil', 'ferry', 'scout', 'salt', 'bank'] as const;
+
+const count = z.number().int().nonnegative();
+const positive = z.number().int().positive();
+const coordinate = z.number().int().min(-2000).max(2000);
+const point = z.strictObject({ x: coordinate, y: coordinate });
+const circle = z.strictObject({ x: coordinate, y: coordinate, r: positive });
+const range = z.tuple([positive, positive]).refine(([low, high]) => low <= high, 'range is reversed');
+
+const route = <U extends 'light' | 'water'>(unit: U) =>
+  z.strictObject({
+    unit: z.literal(unit),
+    delayBeats: positive.max(60),
+    grainsPerBeat: z.literal(1),
+    maxHoldBeats: positive.max(8),
+    recoveryBeats: positive.max(8),
+    expiryBeats: positive.max(60),
+  });
+
+/** Something the weather carries because of how the land was left. Nobody holds it open, so it has no rhythm. */
+const carried = z.strictObject({
+  unit: z.literal('soil'),
+  delayBeats: positive.max(60),
+  grainsPerBeat: z.literal(1),
+  expiryBeats: positive.max(60),
+});
+
+const beamMode = z.strictObject({ reach: positive, sight: positive, heatPerBeat: positive });
+
+const boat = z.strictObject({
+  x: coordinate,
+  y: coordinate,
+  jitter: count,
+  sailsAt: count,
+  crates: positive,
+});
+
+const tide = z.strictObject({
+  clue: z.string().min(1),
+  siltedBed: z.enum(['west', 'east']).nullable(),
+  reefSiltUnits: z.strictObject({ west: count, east: count }),
+  corals: z.array(circle).min(1).max(16),
+  shoals: z.array(circle).min(1).max(16),
+});
+
+/** Strict objects refuse unknown keys, so an extra route or a misspelt unit cannot slip in. */
+export const tideFamilySchema = z
+  .strictObject({
+    family: z.literal('tide-family'),
+    version: z.literal(1),
+    status: z.enum(['candidate', 'frozen']),
+    beatMs: z.literal(500),
+    beatsPerTide: positive,
+    grainsPerUnit: positive,
+    units: z.strictObject({
+      light: z.string().min(1),
+      water: z.string().min(1),
+      heat: z.string().min(1),
+      oxygen: z.string().min(1),
+      soil: z.string().min(1),
+      cargo: z.string().min(1),
+      timber: z.string().min(1),
+    }),
+    routes: z.strictObject({
+      'surface-light': route('light'),
+      'reef-rain': route('water'),
+      'river-silt': carried,
+    }),
+    coast: z.strictObject({
+      lighthouse: point,
+      harbour: circle,
+      boats: z.strictObject({ skiff: boat, ferry: boat }),
+      wreck: circle,
+      beds: z.strictObject({ west: circle, east: circle }),
+      lamp: z.strictObject({ start: count, capacity: positive, rechargePerTide: positive }),
+      lens: z.strictObject({
+        narrow: beamMode,
+        broad: beamMode,
+        coolPerBeat: positive,
+        heatLimit: positive,
+        relightAt: count,
+        saltStart: count,
+        saltMax: positive,
+        saltPerTide: count,
+        saltReachLoss: count,
+        clearSaltWater: positive,
+      }),
+      boat: z.strictObject({
+        speed: positive,
+        driftShoreward: count,
+        windMax: count,
+        windHoldBeats: positive,
+        memoryBeats: count,
+        hull: positive,
+        refloatBeats: positive,
+        refloatClearance: positive,
+      }),
+      storeCapacity: positive,
+      scoutLightBeats: positive,
+      scoutTimber: positive,
+      cistern: z.strictObject({ start: count, capacity: positive, handPumpEveryBeats: positive }),
+      terraceWater: positive,
+      timberStart: count,
+      pier: circle,
+      timberFromWillow: positive,
+      timberFromPier: positive,
+      timberToMendFerry: positive,
+      reedWater: positive,
+    }),
+    lessons: z.strictObject({
+      ferrySailsAt: count,
+      lingerBeats: count.max(20),
+      nights: z
+        .array(
+          z.strictObject({
+            name: z.enum(['lamp', 'farm', 'heat', 'ferry', 'scout', 'salt', 'bank']),
+            uses: z.array(z.enum(MECHANICS)),
+          }),
+        )
+        .min(1),
+    }),
+    naturalRain: z.strictObject({ showers: range, beatsEach: range, grainsPerBeat: positive }),
+    reef: z.strictObject({
+      naturalLightUnitsPerBed: positive,
+      lightFallsWithinBeats: positive,
+      lightBlockedPerSoil: positive,
+      oxygenPerLight: positive,
+      townOxygenUnits: positive,
+      diveOxygenUnits: positive,
+      reserveOxygenUnits: count,
+      beds: z.strictObject({ west: circle, east: circle }),
+      homes: z.strictObject({ nursery: circle, hall: circle, workshop: circle }),
+      intake: circle,
+      chimneys: z.strictObject({ west: circle, east: circle }),
+      bubble: z.strictObject({
+        grains: positive,
+        mostAfloat: positive,
+        risePerBeat: count,
+        swayMax: count,
+        swayHoldBeats: positive,
+        glideTenths: count.max(9),
+        hull: positive,
+        freeBeats: positive,
+        lostToCoral: count,
+        surfaceAt: positive,
+        sideAt: positive,
+      }),
+      current: z.strictObject({
+        shortest: positive,
+        longest: positive,
+        strongFrom: positive,
+        halfWidth: positive,
+        gentle: z.strictObject({ push: positive, heat: positive }),
+        strong: z.strictObject({ push: positive, heat: positive }),
+        flushGrains: positive,
+      }),
+      spring: z.strictObject({
+        start: count,
+        capacity: positive,
+        rechargePerTide: positive,
+        clogLoss: count,
+        clogMax: positive,
+      }),
+      reserveTrickleBeats: positive,
+      reserveStirsSilt: count,
+      diveBeats: positive,
+      lessonLightEveryBeats: positive,
+      lessonSilt: count,
+      /** Which beats of the trap lesson the river runs brown. */
+      lessonRiverBeats: range,
+      trapHeat: positive,
+      lessons: z
+        .array(
+          z.strictObject({
+            name: z.enum(['bubble', 'hall', 'silt', 'warmth', 'dive', 'trap']),
+            uses: z.array(z.enum(REEF_MECHANICS)),
+          }),
+        )
+        .min(1),
+    }),
+    bank: z.strictObject({
+      plots: positive,
+      stormWaterUnits: positive,
+      capturedUnits: count,
+      estuaryUnits: count,
+      airUnits: count,
+      soilUnitsPerBarePlot: positive,
+      trapUnits: positive,
+      soilStartUnits: positive,
+      soilPerTideUnits: count,
+      stormBeats: positive,
+      stormStartsWithin: range,
+      /** The bed the river runs out over. */
+      mouth: z.enum(['west', 'east']),
+      barrelEveryBeats: positive,
+    }),
+    tides: z.strictObject({ first: tide, 'silted-west': tide, 'silted-east': tide }),
+  })
+  .superRefine((rules, ctx) => {
+    const { coast, bank } = rules;
+    const fail = (message: string) => ctx.addIssue({ code: 'custom', message });
+
+    if (bank.capturedUnits + bank.estuaryUnits + bank.airUnits !== bank.stormWaterUnits) {
+      fail('storm water does not add up');
+    }
+    // The storm falls evenly, and whatever runs off carries at most one grain of soil a beat.
+    for (const part of ['capturedUnits', 'estuaryUnits', 'airUnits'] as const) {
+      if ((bank[part] * rules.grainsPerUnit) % bank.stormBeats !== 0) fail(`${part} do not fall evenly`);
+    }
+    if (bank.estuaryUnits * rules.grainsPerUnit !== bank.stormBeats) fail('runoff must be one grain a beat');
+    if (bank.stormStartsWithin[1] + bank.stormBeats >= rules.beatsPerTide)
+      fail('the storm outlasts the tide');
+    if (coast.timberFromPier < coast.timberToMendFerry) fail('the pier alone could not mend the ferry');
+    if (coast.lamp.start > coast.lamp.capacity) fail('the lamp starts over capacity');
+    if (coast.cistern.start > coast.cistern.capacity) fail('the cistern starts over capacity');
+    if (coast.lens.relightAt >= coast.lens.heatLimit) fail('an overheated lens could never relight');
+    if (coast.lens.saltStart > coast.lens.saltMax) fail('the lens starts over its salt limit');
+    if (coast.lens.narrow.reach <= coast.lens.saltMax * coast.lens.saltReachLoss) {
+      fail('salt could blind the lens completely');
+    }
+    if (coast.lens.broad.reach >= coast.lens.narrow.reach) fail('a broad beam must reach less far');
+    // Without this the keeper could be stranded by a neighbour who never answers.
+    if (Math.floor(rules.beatsPerTide / coast.cistern.handPumpEveryBeats) < coast.terraceWater) {
+      fail('the hand pump cannot keep the terraces alive on its own');
+    }
+    const { reef } = rules;
+    const { current, spring } = reef;
+    if (reef.naturalLightUnitsPerBed * rules.grainsPerUnit > reef.lightFallsWithinBeats) {
+      fail('a bed cannot receive that much light one grain at a time');
+    }
+    if (reef.lightFallsWithinBeats > rules.beatsPerTide) fail('light would fall after the tide turns');
+    if (current.shortest >= current.strongFrom || current.strongFrom >= current.longest) {
+      fail('current lengths are out of order');
+    }
+    if (spring.start > spring.capacity) fail('the spring starts over capacity');
+    if (spring.rechargePerTide <= spring.clogLoss * spring.clogMax)
+      fail('a clogged spring could never refill');
+    if (rules.grainsPerUnit % reef.bubble.grains !== 0) fail('bubbles do not divide a unit of air evenly');
+    const reefTaught = new Set(reef.lessons.flatMap(({ uses }) => uses));
+    for (const mechanic of REEF_MECHANICS) {
+      if (!reefTaught.has(mechanic)) fail(`no reef lesson teaches ${mechanic}`);
+    }
+    const taught = new Set(rules.lessons.nights.flatMap(({ uses }) => uses));
+    for (const mechanic of MECHANICS) if (!taught.has(mechanic)) fail(`no lesson teaches ${mechanic}`);
+    if (rules.lessons.ferrySailsAt >= rules.beatsPerTide) fail('the lesson ferry would never sail');
+    for (const [name, { sailsAt }] of Object.entries(coast.boats)) {
+      if (sailsAt >= rules.beatsPerTide) fail(`the ${name} would never sail`);
+    }
+    for (const [name, { siltedBed, shoals, corals }] of Object.entries(rules.tides)) {
+      const places = [...Object.values(reef.homes), ...Object.values(reef.beds), reef.intake];
+      for (const coral of corals) {
+        if (places.some((place) => Math.hypot(place.x - coral.x, place.y - coral.y) < place.r + coral.r)) {
+          fail(`${name}: coral grows over a home, a bed or the intake`);
+        }
+      }
+      if (name !== 'first' && !siltedBed) fail(`${name} has no obstruction`);
+      for (const shoal of shoals) {
+        const gap = Math.hypot(shoal.x - coast.harbour.x, shoal.y - coast.harbour.y);
+        if (gap < shoal.r + coast.harbour.r) fail(`${name}: a shoal blocks the harbour mouth`);
+        const berth = Math.hypot(shoal.x - coast.pier.x, shoal.y - coast.pier.y);
+        if (berth < shoal.r + coast.pier.r) fail(`${name}: a shoal blocks the pier`);
+      }
+    }
+  });
+
+export type TideFamily = z.infer<typeof tideFamilySchema>;

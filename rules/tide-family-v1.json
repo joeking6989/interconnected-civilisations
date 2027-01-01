@@ -1,0 +1,519 @@
+{
+  "family": "tide-family",
+  "version": 1,
+  "status": "candidate",
+  "beatMs": 500,
+  "beatsPerTide": 240,
+  "grainsPerUnit": 8,
+  "units": {
+    "light": "Stored lamp power, then light in the water. One accepted beam beat moves one grain.",
+    "water": "Cistern water, rain and vapour. One accepted pump beat moves one grain.",
+    "heat": "Warmth in the lens, which cools into the air, and in the reef's spring, which drives every current.",
+    "oxygen": "Air for homes and divers. Kelp makes one grain from one usable grain of light.",
+    "soil": "River bank, loose silt and trapped sediment. A storm moves at most one grain a beat.",
+    "cargo": "Whole crates.",
+    "timber": "Whole planks."
+  },
+  "routes": {
+    "surface-light": {
+      "unit": "light",
+      "delayBeats": 4,
+      "grainsPerBeat": 1,
+      "maxHoldBeats": 4,
+      "recoveryBeats": 2,
+      "expiryBeats": 8
+    },
+    "reef-rain": {
+      "unit": "water",
+      "delayBeats": 6,
+      "grainsPerBeat": 1,
+      "maxHoldBeats": 4,
+      "recoveryBeats": 2,
+      "expiryBeats": 8
+    },
+    "river-silt": {
+      "unit": "soil",
+      "delayBeats": 8,
+      "grainsPerBeat": 1,
+      "expiryBeats": 8
+    }
+  },
+  "coast": {
+    "lighthouse": {
+      "x": 0,
+      "y": 0
+    },
+    "harbour": {
+      "x": 0,
+      "y": 130,
+      "r": 70
+    },
+    "boats": {
+      "skiff": {
+        "x": -360,
+        "y": 1060,
+        "jitter": 40,
+        "sailsAt": 0,
+        "crates": 2
+      },
+      "ferry": {
+        "x": 330,
+        "y": 1080,
+        "jitter": 40,
+        "sailsAt": 90,
+        "crates": 1
+      }
+    },
+    "wreck": {
+      "x": 440,
+      "y": 900,
+      "r": 120
+    },
+    "beds": {
+      "west": {
+        "x": -500,
+        "y": 520,
+        "r": 110
+      },
+      "east": {
+        "x": 500,
+        "y": 520,
+        "r": 110
+      }
+    },
+    "lamp": {
+      "start": 80,
+      "capacity": 96,
+      "rechargePerTide": 72
+    },
+    "lens": {
+      "narrow": {
+        "reach": 1250,
+        "sight": 190,
+        "heatPerBeat": 3
+      },
+      "broad": {
+        "reach": 640,
+        "sight": 290,
+        "heatPerBeat": 2
+      },
+      "coolPerBeat": 2,
+      "heatLimit": 60,
+      "relightAt": 24,
+      "saltStart": 1,
+      "saltMax": 5,
+      "saltPerTide": 1,
+      "saltReachLoss": 60,
+      "clearSaltWater": 8
+    },
+    "boat": {
+      "speed": 20,
+      "driftShoreward": 3,
+      "windMax": 5,
+      "windHoldBeats": 24,
+      "memoryBeats": 3,
+      "hull": 12,
+      "refloatBeats": 6,
+      "refloatClearance": 34
+    },
+    "storeCapacity": 3,
+    "scoutLightBeats": 12,
+    "scoutTimber": 1,
+    "cistern": {
+      "start": 12,
+      "capacity": 32,
+      "handPumpEveryBeats": 24
+    },
+    "terraceWater": 8,
+    "timberStart": 1,
+    "pier": {
+      "x": 400,
+      "y": 290,
+      "r": 55
+    },
+    "timberFromWillow": 1,
+    "timberFromPier": 2,
+    "timberToMendFerry": 2,
+    "reedWater": 8
+  },
+  "lessons": {
+    "ferrySailsAt": 30,
+    "lingerBeats": 4,
+    "nights": [
+      {
+        "name": "lamp",
+        "uses": []
+      },
+      {
+        "name": "farm",
+        "uses": ["farm"]
+      },
+      {
+        "name": "heat",
+        "uses": ["farm", "heat"]
+      },
+      {
+        "name": "ferry",
+        "uses": ["farm", "heat", "oil", "ferry"]
+      },
+      {
+        "name": "scout",
+        "uses": ["farm", "heat", "oil", "scout"]
+      },
+      {
+        "name": "salt",
+        "uses": ["farm", "heat", "oil", "salt"]
+      },
+      {
+        "name": "bank",
+        "uses": ["farm", "heat", "oil", "ferry", "bank"]
+      }
+    ]
+  },
+  "naturalRain": {
+    "showers": [2, 4],
+    "beatsEach": [2, 4],
+    "grainsPerBeat": 1
+  },
+  "reef": {
+    "naturalLightUnitsPerBed": 4,
+    "lightFallsWithinBeats": 168,
+    "lightBlockedPerSoil": 1,
+    "oxygenPerLight": 1,
+    "townOxygenUnits": 2,
+    "diveOxygenUnits": 2,
+    "reserveOxygenUnits": 1,
+    "beds": {
+      "west": {
+        "x": -215,
+        "y": 270,
+        "r": 110
+      },
+      "east": {
+        "x": 215,
+        "y": 270,
+        "r": 110
+      }
+    },
+    "homes": {
+      "nursery": {
+        "x": -240,
+        "y": 760,
+        "r": 85
+      },
+      "hall": {
+        "x": 240,
+        "y": 760,
+        "r": 85
+      },
+      "workshop": {
+        "x": 0,
+        "y": 980,
+        "r": 90
+      }
+    },
+    "intake": {
+      "x": 0,
+      "y": 560,
+      "r": 90
+    },
+    "chimneys": {
+      "west": {
+        "x": -385,
+        "y": 1040,
+        "r": 95
+      },
+      "east": {
+        "x": 385,
+        "y": 1040,
+        "r": 95
+      }
+    },
+    "bubble": {
+      "grains": 4,
+      "mostAfloat": 3,
+      "risePerBeat": 2,
+      "swayMax": 3,
+      "swayHoldBeats": 24,
+      "glideTenths": 6,
+      "hull": 14,
+      "freeBeats": 4,
+      "lostToCoral": 1,
+      "surfaceAt": 1200,
+      "sideAt": 490
+    },
+    "current": {
+      "shortest": 60,
+      "longest": 360,
+      "strongFrom": 200,
+      "halfWidth": 80,
+      "gentle": {
+        "push": 22,
+        "heat": 1
+      },
+      "strong": {
+        "push": 36,
+        "heat": 2
+      },
+      "flushGrains": 2
+    },
+    "spring": {
+      "start": 150,
+      "capacity": 200,
+      "rechargePerTide": 150,
+      "clogLoss": 32,
+      "clogMax": 3
+    },
+    "reserveTrickleBeats": 30,
+    "reserveStirsSilt": 8,
+    "diveBeats": 12,
+    "lessonLightEveryBeats": 2,
+    "lessonSilt": 24,
+    "lessons": [
+      {
+        "name": "bubble",
+        "uses": []
+      },
+      {
+        "name": "hall",
+        "uses": ["hall"]
+      },
+      {
+        "name": "silt",
+        "uses": ["hall", "silt"]
+      },
+      {
+        "name": "warmth",
+        "uses": ["hall", "silt", "warmth", "reserve"]
+      },
+      {
+        "name": "dive",
+        "uses": ["hall", "silt", "warmth", "reserve", "dive"]
+      },
+      {
+        "name": "trap",
+        "uses": ["hall", "silt", "warmth", "reserve", "trap"]
+      }
+    ],
+    "trapHeat": 12,
+    "lessonRiverBeats": [16, 31]
+  },
+  "bank": {
+    "plots": 4,
+    "stormWaterUnits": 8,
+    "capturedUnits": 4,
+    "estuaryUnits": 2,
+    "airUnits": 2,
+    "soilUnitsPerBarePlot": 1,
+    "trapUnits": 1,
+    "soilStartUnits": 8,
+    "soilPerTideUnits": 1,
+    "stormBeats": 16,
+    "stormStartsWithin": [24, 60],
+    "mouth": "west",
+    "barrelEveryBeats": 4
+  },
+  "tides": {
+    "first": {
+      "clue": "Clear water over both deep channels.",
+      "siltedBed": null,
+      "reefSiltUnits": {
+        "west": 0,
+        "east": 2
+      },
+      "corals": [
+        {
+          "x": -150,
+          "y": 555,
+          "r": 55
+        },
+        {
+          "x": 155,
+          "y": 640,
+          "r": 60
+        },
+        {
+          "x": -150,
+          "y": 905,
+          "r": 45
+        },
+        {
+          "x": 170,
+          "y": 425,
+          "r": 40
+        }
+      ],
+      "shoals": [
+        {
+          "x": -180,
+          "y": 820,
+          "r": 90
+        },
+        {
+          "x": 60,
+          "y": 900,
+          "r": 70
+        },
+        {
+          "x": 240,
+          "y": 700,
+          "r": 95
+        },
+        {
+          "x": -340,
+          "y": 560,
+          "r": 85
+        },
+        {
+          "x": -20,
+          "y": 560,
+          "r": 75
+        },
+        {
+          "x": 190,
+          "y": 400,
+          "r": 80
+        },
+        {
+          "x": -190,
+          "y": 300,
+          "r": 85
+        }
+      ]
+    },
+    "silted-west": {
+      "clue": "Brown water spreads over the western channel. The eastern water is colder and clear.",
+      "siltedBed": "west",
+      "reefSiltUnits": {
+        "west": 4,
+        "east": 0
+      },
+      "corals": [
+        {
+          "x": 155,
+          "y": 520,
+          "r": 60
+        },
+        {
+          "x": -155,
+          "y": 640,
+          "r": 60
+        },
+        {
+          "x": 160,
+          "y": 905,
+          "r": 45
+        },
+        {
+          "x": -60,
+          "y": 760,
+          "r": 45
+        }
+      ],
+      "shoals": [
+        {
+          "x": -260,
+          "y": 850,
+          "r": 95
+        },
+        {
+          "x": -20,
+          "y": 960,
+          "r": 65
+        },
+        {
+          "x": 190,
+          "y": 740,
+          "r": 90
+        },
+        {
+          "x": -110,
+          "y": 640,
+          "r": 80
+        },
+        {
+          "x": -330,
+          "y": 440,
+          "r": 90
+        },
+        {
+          "x": 90,
+          "y": 420,
+          "r": 85
+        },
+        {
+          "x": -120,
+          "y": 330,
+          "r": 65
+        }
+      ]
+    },
+    "silted-east": {
+      "clue": "Brown water spreads over the eastern channel. The western water is colder and clear.",
+      "siltedBed": "east",
+      "reefSiltUnits": {
+        "west": 0,
+        "east": 4
+      },
+      "corals": [
+        {
+          "x": -155,
+          "y": 500,
+          "r": 60
+        },
+        {
+          "x": 150,
+          "y": 645,
+          "r": 60
+        },
+        {
+          "x": -160,
+          "y": 905,
+          "r": 45
+        },
+        {
+          "x": 60,
+          "y": 760,
+          "r": 45
+        }
+      ],
+      "shoals": [
+        {
+          "x": -130,
+          "y": 900,
+          "r": 85
+        },
+        {
+          "x": 150,
+          "y": 820,
+          "r": 90
+        },
+        {
+          "x": -330,
+          "y": 680,
+          "r": 90
+        },
+        {
+          "x": -60,
+          "y": 630,
+          "r": 70
+        },
+        {
+          "x": 250,
+          "y": 520,
+          "r": 90
+        },
+        {
+          "x": -230,
+          "y": 420,
+          "r": 85
+        },
+        {
+          "x": 110,
+          "y": 320,
+          "r": 65
+        }
+      ]
+    }
+  }
+}

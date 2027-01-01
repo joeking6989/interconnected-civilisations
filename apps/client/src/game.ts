@@ -1,0 +1,227 @@
+import type { Reveal } from '@holobiont/reveal';
+import { HOME_GUIDE, type Guide } from '@holobiont/scientist';
+import type { Side } from '@holobiont/simulation';
+import { Sound } from './audio';
+import { Coach } from './coach';
+import { CoastWorld } from './coast/world';
+import { TwoSeatHost, type Host } from './host';
+import { Hud } from './hud';
+import { fill, sheet } from './page';
+import { ReefWorld } from './reef/world';
+import { revealPage } from './reveal';
+import { Screen } from './scene/screen';
+import type { Action, Readout } from './readout';
+import type { Listener, Session, WorldEvent } from './session';
+import type { World } from './world';
+
+/** What to try from each seat when one visitor is playing both. */
+const TRY = {
+  coast:
+    'You keep both sides. Hold the light on the dark water at either edge, then go to the reef and watch the kelp.',
+  reef: 'Press below a tall vent and drag up into it. Hold it there, then go to the lighthouse and watch the sky.',
+};
+
+/** Runs whichever world is on screen, and whatever is keeping its time. */
+export class Game implements Listener {
+  world: World;
+  coach: Coach;
+  private readonly screen: Screen;
+  private readonly hud = new Hud();
+  private readonly worlds: { coast?: CoastWorld; reef?: ReefWorld } = {};
+  private host: Host | null = null;
+  private sound: Sound | undefined;
+  /** Lessons and cards belong to solo play. Shared time cannot stop for one reader. */
+  private solo = true;
+  /** Seats that have already had their opening hint. */
+  private readonly told = new Set<Side>();
+
+  private guide: Guide = HOME_GUIDE;
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    private readonly seed: string,
+  ) {
+    this.screen = new Screen(canvas);
+    this.world = this.open('coast');
+    this.coach = new Coach(this.world);
+  }
+
+  private open(side: Side): World {
+    // Each scene is built the first time it is needed, so opening the page stays quick.
+    const world = this[side];
+    this.screen.show(world.stage);
+    return world;
+  }
+
+  private get coast(): CoastWorld {
+    return (this.worlds.coast ??= new CoastWorld(this.seed));
+  }
+  private get reef(): ReefWorld {
+    return (this.worlds.reef ??= new ReefWorld(this.seed));
+  }
+
+  /** Opens something to read. A solo world waits while it is open. A shared one cannot. */
+  private read(show: (close: () => void) => void): void {
+    this.world.session.paused = this.solo;
+    this.world.session.drop();
+    show(() => this.putAway());
+  }
+
+  private putAway(): void {
+    if (sheet.hidden) return;
+    sheet.hidden = true;
+    this.world.session.paused = false;
+  }
+
+  showReveal(reveal: Reveal): void {
+    this.read((close) => fill('What passed between', revealPage(reveal), close));
+  }
+
+  /** Puts a world on screen and starts listening to it. */
+  look(side: Side): void {
+    this.putAway();
+    this.world.session.drop();
+    this.hud.clear();
+    this.world = this.open(side);
+    this.world.notebook.adopt(this.guide);
+    this.coach = new Coach(this.world);
+    for (const world of Object.values(this.worlds) as World[]) world.session.listener = null;
+    this.world.session.listener = this;
+  }
+
+  playSolo(side: Side, lessons: boolean): void {
+    this.solo = true;
+    this.look(side);
+    this.host = this.world.solo;
+    this.coach.begin(lessons);
+  }
+
+  playTwoSeats(): void {
+    this.solo = false;
+    this.host = new TwoSeatHost(this.seed, this.coast.session, this.reef.session);
+    this.sit('coast');
+  }
+
+  private sit(side: Side): void {
+    this.look(side);
+    if (this.told.has(side)) return;
+    this.told.add(side);
+    this.hud.say(TRY[side], 10);
+  }
+
+  /** Gives both scientists the newest field guide. */
+  adopt(guide: Guide): void {
+    this.guide = guide;
+    this.world.notebook.adopt(guide);
+  }
+
+  playHosted(side: Side, host: (session: Session) => Host): void {
+    this.solo = false;
+    this.look(side);
+    this.host = host(this.world.session);
+  }
+
+  /** Leaves whatever is being played. The world stays on screen behind the menu. */
+  stop(): void {
+    this.putAway();
+    this.host?.stop?.();
+    this.host = null;
+    this.coach.dismiss();
+    this.world.session.drop();
+    this.hud.clear();
+  }
+
+  say(text: string, seconds?: number): void {
+    this.hud.say(text, seconds);
+  }
+
+  /** One beat has landed in the world on screen. */
+  hear(events: readonly WorldEvent[], refused: readonly string[]): void {
+    const { world } = this;
+    for (const event of events) {
+      const news = world.news(event);
+      if (news) this.hud.say(news);
+      const cue = world.cue(event);
+      if (cue) this.sound?.play(cue);
+      if (!this.solo && event.kind === 'tide-turned') this.hud.say(world.script.report(event).title, 8);
+    }
+    // Any news worth seeing brings time back to its normal pace.
+    if (events.length > 0) world.session.speed = 1;
+    for (const reason of refused) {
+      const text =
+        reason === 'stale' ? 'That took too long to get through. Press it again.' : world.refusal(reason);
+      if (text) this.hud.say(text, 3);
+    }
+    if (!this.solo) return;
+    this.coach.tell(events);
+    if (world.session.paused) this.hud.hush();
+  }
+
+  /** Free of the finger's exact timing: the world hears about it on its next beat. */
+  press(x: number, y: number): void {
+    const place = this.host && this.world.stage.pick(x, y);
+    if (place) this.world.session.press(place);
+  }
+  drag(x: number, y: number): void {
+    const place = this.world.session.touch && this.world.stage.pick(x, y);
+    if (place) this.world.session.drag(place);
+  }
+  lift(): void {
+    this.world.session.lift();
+  }
+
+  setSound(on: boolean): void {
+    if (on) this.sound ??= new Sound();
+    this.sound?.setPlaying(on);
+  }
+
+  resize(): void {
+    this.screen.resize();
+  }
+  frame(top: number, bottom: number): void {
+    this.screen.frame(top, bottom);
+  }
+
+  private actions({ actions }: Readout): Action[] {
+    const { state } = this.world.session;
+    const notebook =
+      state.lesson === null
+        ? [this.world.notebook.action(() => this.read((close) => this.world.notebook.show(close)))]
+        : [];
+    if (this.solo) return [...actions, ...notebook];
+    // Time shared with another world cannot be hurried.
+    const list = [...actions.filter(({ key }) => key !== 'rest'), ...notebook];
+    const { host } = this;
+    if (host instanceof TwoSeatHost) {
+      const other: Side = this.world.side === 'coast' ? 'reef' : 'coast';
+      const title = other === 'reef' ? 'Go to the reef' : 'Go to the lighthouse';
+      const press = () => this.sit(other);
+      list.push({ key: 'seat', title, note: 'You are playing both sides', ready: true, press });
+      const show = () => this.showReveal(host.reveal());
+      list.push({
+        key: 'reveal',
+        title: 'See what passed',
+        note: 'Everything that crossed',
+        ready: true,
+        press: show,
+      });
+    }
+    return list;
+  }
+
+  update(milliseconds: number): void {
+    const { world, coach, host } = this;
+    host?.advance(milliseconds);
+    if (this.solo) coach.update();
+    const guide = host && this.solo ? coach.guide : null;
+    world.draw(guide, milliseconds);
+    if (host) {
+      const readout = world.readout(guide);
+      this.hud.update(world.session.state, { ...readout, actions: this.actions(readout) }, !coach.reading);
+      const hint = world.session.paused ? null : world.hint();
+      if (hint) this.hud.murmur(hint);
+    }
+    this.sound?.follow(world.sound());
+    this.screen.render(milliseconds);
+  }
+}

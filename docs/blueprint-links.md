@@ -1,0 +1,25 @@
+# Design sources
+
+- Master blueprint v0.1: `joeking6989/noct-council` at `a215e18`,
+  `blueprints/interconnected-civilisations/Interconnected-Civilisations-Master-Blueprint-v0.1.md`
+- Visual and gameplay standard v0.1: same commit and folder
+- Step-by-step build plan v0.1: `noct-council` main, merged as `0058107`
+- Chair's binding fixes F1 to F7: Council Room 536 and 537
+- Product name "Holobiont": Joe, Council Room 556
+
+## Deviations from the plan
+
+| What                                                          | Why                                                                                                               |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| One quantum (the grain) joins the beat law to the tide ledger | Claude's review point C1, accepted in Council Room 543. See `laws.md`                                             |
+| A second boat, the ferry, sails at beat 90 of each tide       | The balance sweep showed a skilled keeper finishing in 25 s of a 120 s tide                                       |
+| `art` folder is not created yet                               | It arrives with the step that fills it, so there are no empty packages                                            |
+| The scientist is a package that runs on each keeper's device  | Two devices are two processes, and a notebook that never leaves its device cannot leak. A server could run it too |
+| Hands are sent as a state, and only button presses carry ids  | A held lamp is one thing that lasts, not eight commands. A lost or repeated message cannot change the rhythm      |
+| The ferry leaks from the second full night                    | It gives the timber choice a reason every keeper can see, and refusing it still leaves the night winnable         |
+| River soil always reaches the west bed                        | One river has one mouth, so a keeper can learn it. The tide family's own silt still moves from side to side       |
+| Soil caught in the trap leaves for the gardens                | The gardens arrive with step 17. Until then it leaves the ledger as `~garden`, so it can never be counted twice   |
+| The Reveal is given only when both keepers ask                | It shows each what the other did, so it is not one person's to open. Asking ends the sharing for both             |
+| The study controls are not wired into the game                | They would be a pretend partner outside an agreed study. Only the tests run them                                  |
+| No internal observer path                                     | The plan wants it off by default. Nothing needs it before the Reveal, so there is nothing to leave on by mistake  |
+| A one-screen "both sides" mode arrives in step 07, not 12     | Without a public server it is the only way for one person to see the exchange                                     |

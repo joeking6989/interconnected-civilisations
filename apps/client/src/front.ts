@@ -1,0 +1,179 @@
+import type { Side } from '@holobiont/simulation';
+import { hasGraduated } from './coach';
+import type { Game } from './game';
+import { hideMenu, isShowing, showMenu } from './menu';
+import { canShare, joinPair, openPair, RemoteHost, savedSeat, type Seat } from './remote';
+
+const WORLDS: Record<Side, { title: string; note: string }> = {
+  coast: { title: 'Keep the lighthouse', note: 'Guide the supply boats home through the fog' },
+  reef: { title: 'Keep the reef', note: 'Push air down to the homes under the sea' },
+};
+
+const TERMS =
+  "Another person's game can change the light, sea and rain in yours, and yours can change theirs. You won't be told " +
+  'when, or who they are. There is no chat. The server keeps a private notebook of what your own screen showed, ' +
+  'which you can turn off or wipe. You can stop whenever you like. By going on, you agree to that.';
+
+/** Every menu, and the way from one to the next. */
+export function openFrontDoor(game: Game): void {
+  /** Set once the page knows whether the server behind it can share worlds. */
+  let sharing = false;
+  let hosted: RemoteHost | null = null;
+  let homeMenu = 0;
+
+  function play(side: Side, lessons: boolean): void {
+    hideMenu();
+    game.playSolo(side, lessons);
+  }
+
+  function choose(side: Side): void {
+    if (!hasGraduated(side)) return play(side, true);
+    game.look(side);
+    showMenu('You have already done these lessons.', [
+      { title: 'Start night 1', press: () => play(side, false) },
+      { title: 'Do the lessons again', press: () => play(side, true) },
+      { title: 'Back', press: home },
+    ]);
+  }
+
+  function home(): void {
+    game.stop();
+    hosted = null;
+    const seat = savedSeat();
+    const names = { coast: 'lighthouse', reef: 'reef' };
+    homeMenu = showMenu('A town above the water. A town below it. Pick one and keep it alive.', [
+      { ...WORLDS.coast, press: () => choose('coast') },
+      { ...WORLDS.reef, press: () => choose('reef') },
+      {
+        title: 'Try both sides on this device',
+        note: 'Swap between them and see what one does to the other',
+        press: () => {
+          hideMenu();
+          game.playTwoSeats();
+        },
+      },
+      ...(sharing && seat
+        ? [{ title: `Back to your shared ${names[seat.side]}`, press: () => takeSeat(seat) }]
+        : []),
+      ...(sharing && !seat
+        ? [{ title: 'Share your weather', note: "Let someone else's game into yours", press: offer }]
+        : []),
+    ]);
+  }
+
+  function offer(): void {
+    const share = async (side: Side) => {
+      const opened = await openPair(side);
+      if (!opened?.invite) return trouble("That didn't work. Try again in a minute.");
+      const link = new URL(`#join=${opened.invite}`, location.href.split('#')[0]).href;
+      const send = async () => {
+        if (navigator.share) await navigator.share({ url: link }).catch(() => {});
+        else {
+          await navigator.clipboard.writeText(link);
+          ready('Copied. Paste it to one person.');
+        }
+      };
+      const ready = (note: string) =>
+        showMenu('Your world is ready. Send the invite now or later today, and start whenever you like.', [
+          { title: 'Send the invite', note, press: () => void send() },
+          { title: 'Start playing', press: () => takeSeat(opened) },
+        ]);
+      ready('It works once and lasts a day');
+    };
+    showMenu(TERMS, [
+      { title: 'Share my lighthouse', press: () => void share('coast') },
+      { title: 'Share my reef', press: () => void share('reef') },
+      { title: 'Back', press: home },
+    ]);
+  }
+
+  function invited(invite: string): void {
+    const join = async () => {
+      const joined = await joinPair(invite);
+      if (joined) takeSeat(joined);
+      else trouble('That invite has already been used, or it is too old. Ask for a new one.');
+    };
+    showMenu(`You have been invited to keep a world that shares its weather. ${TERMS}`, [
+      { title: 'Join', press: () => void join() },
+      { title: 'Not now', press: home },
+    ]);
+  }
+
+  const trouble = (text: string) => showMenu(text, [{ title: 'Back', press: home }]);
+
+  /** Shared worlds have no lessons, because their clock cannot stop. So offer them first. */
+  function takeSeat(seat: Seat): void {
+    if (hasGraduated(seat.side)) return enter(seat);
+    game.look(seat.side);
+    showMenu("This world's clock never stops for reading, so it helps to do the short lessons first.", [
+      { title: 'Do the lessons first', press: () => play(seat.side, true) },
+      { title: 'Go straight in', press: () => enter(seat) },
+    ]);
+  }
+
+  function enter(seat: Seat): void {
+    hideMenu();
+    game.playHosted(
+      seat.side,
+      (session) =>
+        (hosted = new RemoteHost(
+          seat,
+          session,
+          {
+            resumed: (missed) =>
+              game.say(
+                missed > 0 ? 'You are back. Your world sheltered while you were away.' : 'You are back.',
+              ),
+            lost: () => game.say('Connection lost. Your world is sheltering until you are back.', 60),
+            asked: () => game.say('Asked. You will both be shown if they ask too.', 8),
+            revealed: (reveal) => game.showReveal(reveal),
+            left: () => game.say('Sharing has stopped. This world is yours alone now.', 8),
+            over: (why) => {
+              home();
+              trouble(
+                why === 'gone'
+                  ? 'That shared world has ended.'
+                  : 'Your shared world was opened somewhere else, so it has closed here.',
+              );
+            },
+          },
+          game.world.notebook,
+        )),
+    );
+  }
+
+  document.getElementById('leave')?.addEventListener('click', () => {
+    if (!hosted) return home();
+    const host = hosted;
+    showMenu('Your shared world is still running.', [
+      { title: 'Keep playing', press: hideMenu },
+      {
+        title: 'Ask for the reveal',
+        note: "Shows you both everything that passed, and ends the sharing. Only if they ask too. They won't be told you did",
+        press: () => {
+          host.askForReveal();
+          hideMenu();
+        },
+      },
+      { title: 'Leave for now', note: 'Your world shelters until you come back', press: home },
+      {
+        title: 'Stop sharing for good',
+        note: 'You keep your world. Nothing passes between you and them again',
+        press: () => {
+          host.leave();
+          hideMenu();
+        },
+      },
+    ]);
+  });
+
+  // An invite is read once and taken out of the address, so it is not left in the history or passed on by accident.
+  const invite = /^#join=([A-Za-z0-9_-]{43})$/.exec(location.hash)?.[1];
+  if (invite) history.replaceState(null, '', location.pathname + location.search);
+  if (invite) invited(invite);
+  else home();
+  void canShare().then((can) => {
+    sharing = can;
+    if (can && isShowing(homeMenu)) home();
+  });
+}
