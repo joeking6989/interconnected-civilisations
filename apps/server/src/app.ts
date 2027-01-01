@@ -10,6 +10,7 @@ import {
   type SeatReply,
 } from '@holobiont/protocol';
 import { Colony } from './colony';
+import { Feeds } from './feeds';
 import type { Library } from './library';
 import { Limits } from './limit';
 import { isOwnSite, Play } from './play';
@@ -47,6 +48,13 @@ const SECURITY_HEADERS = {
     "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'",
 };
 
+/** For the effects feed alone. It carries no cookies, so the code in the request is all that matters. */
+const ANY_SITE = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization',
+  'Access-Control-Allow-Methods': 'GET',
+};
+
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { ...SECURITY_HEADERS, 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(body));
@@ -77,7 +85,9 @@ export interface App {
 }
 
 export function createApp({ clientDir, build, store, beatMs, library, mostPairs = 500 }: AppOptions): App {
-  const play = new Play(store, beatMs, mostPairs * 2, () => library.current.guide);
+  const feeds = new Feeds(store);
+  const play = new Play(store, beatMs, mostPairs * 2, () => library.current.guide, feeds);
+  const readers = new Limits(30, 2);
   const limits = new Limits(20, 0.2);
   const colony = new Colony('colony', beatMs);
   const regions = (): RegionsReply => {
@@ -95,6 +105,10 @@ export function createApp({ clientDir, build, store, beatMs, library, mostPairs 
       if (req.method === 'POST' && (req.url === '/api/pairs' || req.url === '/api/join')) {
         return openSeat(req, res, req.url);
       }
+      if (req.method === 'OPTIONS' && req.url?.startsWith('/api/effects')) {
+        res.writeHead(204, { ...SECURITY_HEADERS, ...ANY_SITE });
+        return void res.end();
+      }
       if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: 'method' });
       let path: string;
       try {
@@ -103,6 +117,7 @@ export function createApp({ clientDir, build, store, beatMs, library, mostPairs 
         return sendJson(res, 400, { error: 'path' });
       }
       if (path === '/health') return sendJson(res, 200, { status: 'ok', ...build });
+      if (path === '/api/effects' || path === '/api/effects/key') return sendEffects(req, res, path);
       if (path === '/api/regions') return sendJson(res, 200, regions());
       if (path === '/api/guide') return sendJson(res, 200, library.current);
       if (path === '/ready') {
@@ -138,6 +153,16 @@ export function createApp({ clientDir, build, store, beatMs, library, mostPairs 
       server.close();
     },
   };
+
+  /** The only part of the server other sites may read. It needs a code that a keeper chose to hand over. */
+  async function sendEffects(req: IncomingMessage, res: ServerResponse, path: string): Promise<void> {
+    for (const [name, value] of Object.entries(ANY_SITE)) res.setHeader(name, value);
+    if (!readers.take(req.socket.remoteAddress ?? '')) return sendJson(res, 429, { error: 'too many' });
+    if (path === '/api/effects/key') return sendJson(res, 200, { key: await feeds.key() });
+    const code = /^Bearer ([\w-]{43})$/.exec(req.headers.authorization ?? '')?.[1];
+    const effects = code ? await feeds.collect(code) : null;
+    return effects ? sendJson(res, 200, { effects }) : sendJson(res, 404, { error: 'feed' });
+  }
 
   async function openSeat(req: IncomingMessage, res: ServerResponse, path: string): Promise<void> {
     if (!isOwnSite(req)) return sendJson(res, 403, { error: 'origin' });

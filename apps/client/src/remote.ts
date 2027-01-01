@@ -87,6 +87,8 @@ export interface Line {
   left(): void;
   /** This keeper has asked for the reveal. The other has not, or not yet. */
   asked(): void;
+  /** The code for another game to feel this world's weather, or null now that it can't. */
+  feed(code: string | null): void;
   /** This keeper has asked for another season. */
   waiting(): void;
   /** Both asked for one, and it is starting. */
@@ -106,6 +108,8 @@ export class RemoteHost implements Host {
   private quiet = 0;
   private shown = 'null';
   private stopped = false;
+  /** Another game was given a code on this visit. */
+  feeding = false;
   /** This keeper's scientist, which runs beside their world on the server. */
   private readonly agent: RemoteAgent = {
     report: null,
@@ -194,6 +198,9 @@ export class RemoteHost implements Host {
         return this.notebook.refresh();
       case 'asked':
         return this.line.asked();
+      case 'feed':
+        this.feeding = message.code !== null;
+        return this.line.feed(message.code);
       case 'waiting':
         return this.line.waiting();
       case 'renewed':
@@ -239,6 +246,11 @@ export class RemoteHost implements Host {
   /** Asks to be shown what passed. It happens only if the other keeper asks too. */
   askForReveal(): void {
     this.send({ type: 'reveal' });
+  }
+
+  /** Lets another game feel what this world sends out, or stops it. */
+  setFeed(on: boolean): void {
+    this.send({ type: 'feed', on });
   }
 
   /** Asks for another season with the same keeper, once the reveal is done. */

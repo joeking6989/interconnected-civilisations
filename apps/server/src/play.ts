@@ -2,6 +2,7 @@ import type { IncomingMessage, Server } from 'node:http';
 import { CLOSED, FROM_KEEPER, HELLO, MAX_MESSAGE_BYTES } from '@holobiont/protocol';
 import type { Guide } from '@holobiont/scientist';
 import { WebSocketServer, type RawData, type WebSocket } from 'ws';
+import type { Feeds } from './feeds';
 import { Limit } from './limit';
 import { Room, type Keeper } from './room';
 import type { Seat, Store } from './store';
@@ -32,6 +33,7 @@ export class Play {
     private readonly beatMs: number,
     private readonly mostSockets: number,
     private readonly guide: () => Guide,
+    private readonly feeds: Feeds,
   ) {}
 
   attach(server: Server): void {
@@ -59,7 +61,7 @@ export class Play {
   private sit(socket: WebSocket, { pair, side }: Seat): void {
     let room = this.rooms.get(pair);
     if (!room) {
-      room = new Room(pair, this.store, this.beatMs, this.guide, () => this.rooms.delete(pair));
+      room = new Room(pair, this.store, this.beatMs, this.guide, () => this.rooms.delete(pair), this.feeds);
       this.rooms.set(pair, room);
     }
     const here = room;

@@ -43,6 +43,13 @@ const SCHEMA = `
     pair TEXT NOT NULL REFERENCES pairs ON DELETE CASCADE, side TEXT NOT NULL, legacy TEXT,
     PRIMARY KEY (pair, side)
   ) STRICT, WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS feeds (
+    code TEXT PRIMARY KEY, pair TEXT NOT NULL REFERENCES pairs ON DELETE CASCADE,
+    side TEXT NOT NULL, UNIQUE (pair, side)
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS signing (
+    one INTEGER PRIMARY KEY CHECK (one = 1), secret BLOB NOT NULL, open TEXT NOT NULL
+  ) STRICT;
   CREATE TABLE IF NOT EXISTS beats (
     pair TEXT NOT NULL REFERENCES pairs ON DELETE CASCADE, beat INTEGER NOT NULL,
     coast TEXT, reef TEXT, sky TEXT, leaf TEXT, PRIMARY KEY (pair, beat)
@@ -86,7 +93,7 @@ const secret = () => randomBytes(32).toString('base64url');
 /** Only hashes are stored, so reading the database does not let anyone take a seat. */
 const hashed = (value: string) => createHash('sha256').update(value).digest('hex');
 /** Raised whenever a table changes shape. Shared worlds are short-lived, so an older file is emptied, not converted. */
-const SHAPE = 4;
+const SHAPE = 5;
 
 /** The only thing that touches the database. One process at a time may own the file. */
 export class Store {
@@ -111,6 +118,8 @@ export class Store {
       'notebooks',
       'transfers',
       'again',
+      'feeds',
+      'signing',
       'asked',
       'invites',
       'seats',
@@ -327,6 +336,36 @@ export class Store {
       .prepare('INSERT INTO pairs (id, state, touched, machines) VALUES (?, ?, ?, ?)')
       .run(id, JSON.stringify(state), this.now(), JSON.stringify(machines));
     return id;
+  }
+
+  /** Lets a keeper's own doings be felt in another game, or stops it. A new code replaces the old one. */
+  setFeed(pair: string, side: Side, on: boolean): string | null {
+    const code = secret();
+    this.together(() => {
+      this.db.prepare('DELETE FROM feeds WHERE pair = ? AND side = ?').run(pair, side);
+      if (on) this.db.prepare('INSERT INTO feeds VALUES (?, ?, ?)').run(hashed(code), pair, side);
+    });
+    return on ? code : null;
+  }
+
+  /** The name a feed is kept under here, or null. Nothing that leaves the server mentions it. */
+  feedOf(pair: string, side: Side): string | null {
+    const row = this.db.prepare('SELECT code FROM feeds WHERE pair = ? AND side = ?').get(pair, side);
+    return row ? String(row.code) : null;
+  }
+
+  feed(code: string): string | null {
+    const row = this.db.prepare('SELECT code FROM feeds WHERE code = ?').get(hashed(code));
+    return row ? String(row.code) : null;
+  }
+
+  signingKey(): { secret: Uint8Array<ArrayBuffer>; open: string } | null {
+    const row = this.db.prepare('SELECT secret, open FROM signing').get();
+    return row ? { secret: new Uint8Array(row.secret as Uint8Array), open: String(row.open) } : null;
+  }
+
+  saveSigningKey({ secret: key, open }: { secret: Uint8Array; open: string }): void {
+    this.db.prepare('INSERT OR IGNORE INTO signing VALUES (1, ?, ?)').run(key, open);
   }
 
   /** What was sent and what became of it, for tests. No route on the server shows this. */

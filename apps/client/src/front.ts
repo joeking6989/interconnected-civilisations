@@ -156,6 +156,21 @@ export function openFrontDoor(game: Game): void {
     ]);
   }
 
+  function showFeed(code: string): void {
+    const copy = async () => {
+      await navigator.clipboard.writeText(code);
+      showMenu('Copied. Paste it into the other game.', [{ title: 'Keep playing', press: hideMenu }]);
+    };
+    showMenu(
+      'This code lets one other game feel the light, rain, soil and warmth your world sends out. Anyone who has it can. ' +
+        'Asking for another stops this one.',
+      [
+        { title: 'Copy the code', press: () => void copy() },
+        { title: 'Keep playing', press: hideMenu },
+      ],
+    );
+  }
+
   const trouble = (text: string) => showMenu(text, [{ title: 'Back', press: home }]);
 
   /** Shared worlds have no lessons, because their clock cannot stop. So offer them first. */
@@ -184,6 +199,7 @@ export function openFrontDoor(game: Game): void {
               ),
             lost: () => game.say('Connection lost. Your world is sheltering until you are back.', 60),
             asked: () => game.say('Asked. You will both be shown if they ask too.', 8),
+            feed: (code) => (code ? showFeed(code) : game.say('No other game can feel your weather now.', 6)),
             waiting: () => game.say('Asked. If they ask too, a new season starts for you both.', 8),
             renewed: () => {
               game.renewed();
@@ -218,6 +234,19 @@ export function openFrontDoor(game: Game): void {
           hideMenu();
         },
       },
+      host.feeding
+        ? {
+            title: 'Stop the other game feeling it',
+            press: () => {
+              host.setFeed(false);
+              hideMenu();
+            },
+          }
+        : {
+            title: 'Let another game feel your weather',
+            note: 'Gives you a code for it. It hears what you send out and nothing about anybody else',
+            press: () => host.setFeed(true),
+          },
       { title: 'Leave for now', note: 'Your world shelters until you come back', press: home },
       {
         title: 'Stop sharing for good',

@@ -32,6 +32,7 @@ import {
 import { reveal } from '@holobiont/reveal';
 import type { Guide } from '@holobiont/scientist';
 import { Agent } from './agent';
+import type { Feeds } from './feeds';
 import type { Store } from './store';
 
 const PAID_BY: Record<Side, RouteName> = {
@@ -87,6 +88,7 @@ export class Room {
     private readonly beatMs: number,
     private readonly guide: () => Guide,
     private readonly onEmpty: () => void,
+    private readonly feeds: Feeds | null = null,
   ) {
     this.link = store.load(pair);
     this.machines = store.machines(pair);
@@ -152,6 +154,8 @@ export class Room {
       keeper.send({ type: 'left' });
     } else if (message.type === 'notebook') {
       keeper.send({ type: 'notebook', report: this.agents[side].obey(message.order) });
+    } else if (message.type === 'feed') {
+      keeper.send({ type: 'feed', code: this.store.setFeed(this.pair, side, message.on) });
     } else if (message.type === 'reveal') this.ask(side, keeper);
     else if (message.type === 'again') this.again(side, keeper, message.legacy);
     else this.take(side, place, message);
@@ -300,6 +304,7 @@ export class Room {
     for (const side of SIDES) {
       const taken = step[side];
       if (!taken || this.machines.includes(side)) continue;
+      if ('outbound' in taken) this.feeds?.note(this.pair, side, taken.outbound);
       const world = seenBy(side, state);
       this.places.get(side)?.keeper.send({
         type: 'beat',

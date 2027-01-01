@@ -113,6 +113,8 @@ const from = <Hand extends z.ZodType, Deed extends z.ZodType>(hand: Hand, deed: 
     z.strictObject({ type: z.literal('notebook'), order: notebookOrder }),
     /** Asks to be shown everything that passed. It needs both keepers to ask. */
     z.strictObject({ type: z.literal('reveal') }),
+    /** Starts or stops letting another game feel what this world sends out. */
+    z.strictObject({ type: z.literal('feed'), on: z.boolean() }),
     /** After the reveal: asks to keep two worlds side by side for another season, and says what to hand on. */
     z.strictObject({ type: z.literal('again'), legacy: legacyChoice.nullable() }),
   ]);
@@ -162,6 +164,8 @@ export type ToKeeper =
   | { readonly type: 'asked' }
   /** This keeper has asked for another season. Nothing is said about the other. */
   | { readonly type: 'waiting' }
+  /** The code another game needs to feel this world's weather, or null once that has stopped. */
+  | { readonly type: 'feed'; readonly code: string | null }
   /** Both asked. The same seat now opens a new pair of worlds. */
   | { readonly type: 'renewed' }
   | { readonly type: 'revealed'; readonly reveal: Reveal }

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Paper Boat</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: #f3ead8;
+        color: #33312c;
+        font:
+          16px/1.4 Georgia,
+          serif;
+      }
+      canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+      }
+      header,
+      form {
+        position: fixed;
+        left: 16px;
+        right: 16px;
+        display: flex;
+        gap: 8px;
+        justify-content: space-between;
+      }
+      header {
+        top: 12px;
+        font-size: 20px;
+      }
+      form {
+        bottom: 16px;
+      }
+      input,
+      button {
+        min-height: 44px;
+        padding: 0 12px;
+        border: 1px solid #33312c;
+        background: #fffaf0;
+        color: inherit;
+        font: inherit;
+      }
+      input {
+        flex: 1;
+        min-width: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="stream"></canvas>
+    <header><strong id="far">0 m</strong><span id="word" role="status"></span></header>
+    <form id="link">
+      <input id="code" aria-label="Code from Holobiont" placeholder="Code from Holobiont, if you have one" />
+      <button>Listen</button>
+    </form>
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>
