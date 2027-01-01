@@ -1,6 +1,7 @@
 import type { BedName, RouteName } from '@holobiont/rules';
 import { createCoast, stepCoast, type CoastState, type CoastStep, type Intent } from './coast';
 import { createReef, stepReef, type ReefIntent, type ReefState, type ReefStep } from './reef';
+import type { Legacy } from './town';
 import { arrivalBeat } from './transfer';
 
 export type Side = 'coast' | 'reef';
@@ -49,12 +50,23 @@ const LANDS_ON: Record<RouteName, Side> = {
   'river-silt': 'reef',
 };
 
-export function createLink(seed: string): LinkState {
+/** What two keepers bring with them when they begin again together. */
+export interface Terms {
+  readonly season: number;
+  readonly legacies: Readonly<Record<Side, Legacy | null>>;
+}
+export const FIRST_TIME: Terms = { season: 1, legacies: { coast: null, reef: null } };
+export const termsOf = ({ coast, reef }: LinkState): Terms => ({
+  season: coast.season,
+  legacies: { coast: coast.legacy, reef: reef.legacy },
+});
+
+export function createLink(seed: string, { season, legacies }: Terms = FIRST_TIME): LinkState {
   return {
     beat: 0,
     open: true,
-    coast: createCoast(`${seed}/coast`, { waters: seed }),
-    reef: createReef(`${seed}/reef`, { waters: seed }),
+    coast: createCoast(`${seed}/coast`, { waters: seed, season, legacy: legacies.coast }),
+    reef: createReef(`${seed}/reef`, { waters: seed, season, legacy: legacies.reef }),
     moving: [],
     sent: 0,
   };

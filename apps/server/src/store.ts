@@ -8,6 +8,9 @@ import { TIDE_FAMILY_HASH } from '@holobiont/rules';
 import type { Recording, Reveal } from '@holobiont/reveal';
 import {
   createLink,
+  termsOf,
+  type Legacy,
+  type Terms,
   type Intent,
   type LinkState,
   type ReefIntent,
@@ -34,6 +37,10 @@ const SCHEMA = `
   ) STRICT;
   CREATE TABLE IF NOT EXISTS asked (
     pair TEXT NOT NULL REFERENCES pairs ON DELETE CASCADE, side TEXT NOT NULL, PRIMARY KEY (pair, side)
+  ) STRICT, WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS again (
+    pair TEXT NOT NULL REFERENCES pairs ON DELETE CASCADE, side TEXT NOT NULL, legacy TEXT,
+    PRIMARY KEY (pair, side)
   ) STRICT, WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS beats (
     pair TEXT NOT NULL REFERENCES pairs ON DELETE CASCADE, beat INTEGER NOT NULL,
@@ -115,11 +122,9 @@ export class Store {
 
   /** Opens a pair and seats whoever asked for it. The other seat waits behind a one-use invite. */
   open(side: Side): { seat: string; invite: string } {
-    const [id, seat, invite] = [randomUUID(), secret(), secret()];
+    const [seat, invite] = [secret(), secret()];
     this.together(() => {
-      this.db
-        .prepare('INSERT INTO pairs (id, state, touched) VALUES (?, ?, ?)')
-        .run(id, JSON.stringify(createLink(randomUUID())), this.now());
+      const id = this.create(createLink(randomUUID()));
       this.seat(seat, id, side);
       this.db
         .prepare('INSERT INTO invites VALUES (?, ?, ?, ?)')
@@ -234,6 +239,40 @@ export class Store {
     return typeof row?.reveal === 'string' ? (JSON.parse(row.reveal) as Reveal) : null;
   }
 
+  /**
+   * Remembers that a keeper wants another season and what they would hand on. Once both do, their seats open a new pair
+   * of worlds and the old pair is deleted, so nothing carries over except what each of them chose.
+   */
+  again(pair: string, side: Side, legacy: Legacy | null): boolean {
+    return this.together(() => {
+      this.db
+        .prepare('INSERT OR REPLACE INTO again VALUES (?, ?, ?)')
+        .run(pair, side, legacy && JSON.stringify(legacy));
+      const rows = this.db.prepare('SELECT side, legacy FROM again WHERE pair = ?').all(pair);
+      if (rows.length < 2) return false;
+      const of = (wanted: Side) => {
+        const kept = rows.find((row) => row.side === wanted)?.legacy;
+        return typeof kept === 'string' ? (JSON.parse(kept) as Legacy) : null;
+      };
+      const terms: Terms = {
+        season: this.load(pair).coast.season + 1,
+        legacies: { coast: of('coast'), reef: of('reef') },
+      };
+      const next = this.create(createLink(randomUUID(), terms));
+      this.db.prepare('UPDATE seats SET pair = ? WHERE pair = ?').run(next, pair);
+      this.db.prepare('DELETE FROM pairs WHERE id = ?').run(pair);
+      return true;
+    });
+  }
+
+  private create(state: LinkState): string {
+    const id = randomUUID();
+    this.db
+      .prepare('INSERT INTO pairs (id, state, touched) VALUES (?, ?, ?)')
+      .run(id, JSON.stringify(state), this.now());
+    return id;
+  }
+
   /** What was sent and what became of it, for tests. No route on the server shows this. */
   transfers(
     pair: string,
@@ -247,8 +286,10 @@ export class Store {
   recording(pair: string): Recording {
     const row = this.db.prepare('SELECT state, cut FROM pairs WHERE id = ?').get(pair);
     const read = (text: unknown) => (typeof text === 'string' ? JSON.parse(text) : null);
+    const state = read(row?.state) as LinkState;
     return {
-      seed: (read(row?.state) as LinkState).coast.waters,
+      seed: state.coast.waters,
+      terms: termsOf(state),
       cutAt: typeof row?.cut === 'number' ? row.cut : null,
       inputs: this.db
         .prepare('SELECT coast, reef FROM beats WHERE pair = ? ORDER BY beat')

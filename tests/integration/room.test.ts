@@ -443,3 +443,72 @@ describe('the reveal', () => {
     expect(told(coast)).toMatchObject([{ reveal: { exact: true, beats: 39 } }]);
   });
 });
+
+describe('another season', () => {
+  const ofType = ({ heard }: ReturnType<typeof arrive>, wanted: ToKeeper['type']) =>
+    heard.filter(({ type }) => type === wanted);
+  /** A pair who have both been shown everything. */
+  function shown() {
+    const { seat, invite } = store.open('coast');
+    const other = store.join(invite);
+    pair = store.claim(seat)?.pair as string;
+    room = open();
+    const keepers = [arrive('coast'), arrive('reef')] as const;
+    beats(6);
+    for (const keeper of keepers) keeper.say({ type: 'reveal' });
+    return { keepers, seats: [seat, other?.seat ?? ''] as const };
+  }
+
+  it('is not on offer before the reveal, when asking would say somebody is there', () => {
+    const [coast, reef] = [arrive('coast'), arrive('reef')];
+    beats(3);
+    const before = reef.heard.length;
+    coast.say({ type: 'again', legacy: null });
+    reef.say({ type: 'again', legacy: null });
+    expect(ofType(coast, 'waiting')).toEqual([]);
+    expect(ofType(reef, 'renewed')).toEqual([]);
+    expect(reef.heard).toHaveLength(before);
+  });
+
+  it('starts only when both want it, with new waters and nothing of the old pair left behind', () => {
+    const { keepers, seats } = shown();
+    const [coast, reef] = keepers;
+    const old = pair;
+    const waters = saved().coast.waters;
+    const before = reef.heard.length;
+    coast.say({ type: 'again', legacy: { kind: 'tool' } });
+    expect(ofType(coast, 'waiting')).toHaveLength(1);
+    expect(reef.heard).toHaveLength(before);
+    reef.say({ type: 'again', legacy: null });
+    for (const keeper of keepers) {
+      expect(ofType(keeper, 'renewed')).toHaveLength(1);
+      expect(keeper.closed).toEqual([4003]);
+    }
+    expect(() => store.load(old)).toThrow();
+    const places = seats.map((seat) => store.claim(seat));
+    expect(places.map((place) => place?.side)).toEqual(['coast', 'reef']);
+    pair = places[0]?.pair as string;
+    expect(places[1]?.pair).toBe(pair);
+    expect(saved()).toMatchObject({ beat: 0, open: true, coast: { season: 2 }, reef: { season: 2 } });
+    expect(saved().coast.waters).not.toBe(waters);
+    // There was no finished tool to hand on, whatever was asked for.
+    expect(saved().coast.legacy).toBeNull();
+    expect(store.reveal(pair)).toBeNull();
+  });
+
+  it('hands on a craft somebody in town really had, and replays exactly with it', () => {
+    const { keepers, seats } = shown();
+    const [fisher] = (room as unknown as { link: LinkState }).link.coast.town.hands;
+    if (fisher) fisher.learned = { line: ['first', 'silted-west'] };
+    keepers[0].say({ type: 'again', legacy: { kind: 'craft', hand: 'Ada', job: 'line' } });
+    keepers[1].say({ type: 'again', legacy: { kind: 'craft', hand: 'Anui', job: 'craft' } });
+    pair = store.claim(seats[0])?.pair as string;
+    expect(saved().coast.legacy).toEqual({ kind: 'craft', hand: 'Ada', job: 'line' });
+    expect(saved().reef.legacy).toBeNull();
+    room = open();
+    const [coast, reef] = [arrive('coast'), arrive('reef')];
+    beats(8);
+    for (const keeper of [coast, reef]) keeper.say({ type: 'reveal' });
+    expect(ofType(coast, 'revealed')).toMatchObject([{ reveal: { exact: true } }]);
+  });
+});

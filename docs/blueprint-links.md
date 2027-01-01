@@ -25,3 +25,5 @@
 | Steps 16 to 20 were built as one layer, the town              | Food, work, care and trade read the same stocks. Built one at a time, each would have been rebuilt by the next    |
 | Skill is learnt by variety, not by repetition                 | Two kinds of tide make a skill, so doing one night over and over earns nothing                                    |
 | Traders are weather, not people                               | They come from the seed and the town's own needs. Nothing suggests somebody is behind them                        |
+| Another season is offered only after the reveal               | Before it, asking would tell the other keeper that somebody is there                                              |
+| Agreements between keepers are never written into the game    | An agreement is something two people do with light and rain. A button for it would be chat                        |

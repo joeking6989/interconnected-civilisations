@@ -34,7 +34,7 @@ interface Place {
 const settle = (planks = 1): Place => {
   const ledger = createLedger();
   move(ledger, 'timber', '~forest', 'yard', planks);
-  return { town: createTown(ledger, NAMES.coast), ledger, nights: [] };
+  return { town: createTown(ledger, NAMES.coast, null), ledger, nights: [] };
 };
 function live(
   place: Place,

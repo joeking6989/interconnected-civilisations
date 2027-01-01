@@ -1,11 +1,21 @@
-import type { CoastHand, DeedOutcome, FromKeeper, ReefHand, ToKeeper } from '@holobiont/protocol';
+import type {
+  CoastHand,
+  DeedOutcome,
+  FromKeeper,
+  LegacyChoice,
+  ReefHand,
+  ToKeeper,
+} from '@holobiont/protocol';
+import { CLOSED } from '@holobiont/protocol/codes';
 import { tideFamily, type RouteName } from '@holobiont/rules';
 import {
   cutLink,
+  legaciesOf,
   stepLink,
   viewCoast,
   viewReef,
   type Intent,
+  type Legacy,
   type LinkState,
   type Outcome,
   type ReefIntent,
@@ -19,6 +29,11 @@ import type { Store } from './store';
 const SIDES = ['coast', 'reef'] as const;
 const PAID_BY: Record<Side, RouteName> = { coast: 'surface-light', reef: 'reef-rain' };
 type Deed = Extract<FromKeeper, { type: 'deed' }>;
+
+const isChoice = (one: Legacy, choice: LegacyChoice) =>
+  choice.kind === 'tool'
+    ? one.kind === 'tool'
+    : one.kind === 'craft' && one.hand === choice.hand && one.job === choice.job;
 
 /** One keeper who is connected right now. */
 export interface Keeper {
@@ -87,17 +102,21 @@ export class Room {
     if (this.places.size === 0) this.stop();
   }
 
+  private retire(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.onEmpty();
+  }
+
   stop(): void {
     if (!this.timer) return;
-    clearTimeout(this.timer);
-    this.timer = null;
     try {
       for (const agent of Object.values(this.agents)) agent.save();
     } catch {
       // They were last saved when they last had something new to say, so little is lost.
       console.error('A notebook could not be saved.');
     }
-    this.onEmpty();
+    this.retire();
   }
 
   hear(side: Side, keeper: Keeper, message: FromKeeper): void {
@@ -111,6 +130,7 @@ export class Room {
     } else if (message.type === 'notebook') {
       keeper.send({ type: 'notebook', report: this.agents[side].obey(message.order) });
     } else if (message.type === 'reveal') this.ask(side, keeper);
+    else if (message.type === 'again') this.again(side, keeper, message.legacy);
     else this.take(side, place, message);
   }
 
@@ -148,6 +168,24 @@ export class Room {
     const agreed = this.store.reveal(this.pair);
     if (agreed)
       for (const place of this.places.values()) place.keeper.send({ type: 'revealed', reveal: agreed });
+  }
+
+  /**
+   * Another season, if both want one. It is only offered after the reveal, because until then asking would say that
+   * somebody is there. What is handed on is looked up in the keeper's own town, whatever they claim.
+   */
+  private again(side: Side, keeper: Keeper, choice: LegacyChoice | null): void {
+    if (!this.store.reveal(this.pair)) return;
+    const legacy = choice && legaciesOf(this.link[side].town).find((one) => isChoice(one, choice));
+    if (!this.store.again(this.pair, side, legacy ?? null)) return keeper.send({ type: 'waiting' });
+    const keepers = [...this.places.values()].map((place) => place.keeper);
+    this.places.clear();
+    // The old pair is gone from the disk, so nothing more may be written to it.
+    this.retire();
+    for (const one of keepers) {
+      one.send({ type: 'renewed' });
+      one.close(CLOSED.renewed, 'a new season');
+    }
   }
 
   private wait(): void {

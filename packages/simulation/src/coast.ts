@@ -21,6 +21,8 @@ import {
   NAMES,
   passNight,
   useTool,
+  type Beginning,
+  type Legacy,
   type Town,
   type TownAction,
   type TownNight,
@@ -129,6 +131,9 @@ export interface CoastState {
   pier: boolean;
   /** The ferry is holed and will not sail until she is mended. */
   holed: boolean;
+  /** Which keeping of this world it is, and what the one before handed on. */
+  season: number;
+  readonly legacy: Legacy | null;
   town: Town;
   /** What the town did last night. */
   lastTown: TownNight | null;
@@ -260,7 +265,10 @@ function prepareLesson(state: CoastState): void {
   }
 }
 
-export function createCoast(seed: string, { lessons = false, waters = seed } = {}): CoastState {
+export function createCoast(
+  seed: string,
+  { lessons = false, waters = seed, season = 1, legacy = null }: Partial<Beginning> = {},
+): CoastState {
   const ledger = createLedger();
   move(ledger, 'light', '~sun', 'lamp', law.lamp.start);
   move(ledger, 'water', '~sky', 'cistern', law.cistern.start);
@@ -300,7 +308,9 @@ export function createCoast(seed: string, { lessons = false, waters = seed } = {
     pier: true,
     holed: false,
     struck: false,
-    town: createTown(ledger, NAMES.coast),
+    season,
+    legacy,
+    town: createTown(ledger, NAMES.coast, legacy),
     lastTown: null,
     asleep: { quay: false, lofts: false, terraces: false },
     raining: { west: 0, east: 0 },

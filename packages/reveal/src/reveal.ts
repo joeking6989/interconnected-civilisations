@@ -12,6 +12,7 @@ import {
   type ReefIntent,
   type SettledTransfer,
   type Side,
+  type Terms,
 } from '@holobiont/simulation';
 
 /** What both keepers did on one beat, or null for one who was away. */
@@ -23,6 +24,8 @@ export interface Inputs {
 /** Everything needed to play a pair again exactly as it happened. */
 export interface Recording {
   readonly seed: string;
+  /** What the pair began with. Left out for a first season. */
+  readonly terms?: Terms;
   readonly inputs: readonly Inputs[];
   /** The beat on which somebody stopped sharing, if anybody did. */
   readonly cutAt: number | null;
@@ -134,7 +137,7 @@ export function reveal(recording: Recording, saved: LinkState): Reveal {
   const log: Log = [];
   const clocks = new Map<number, readonly [number, number]>();
   const wanted = new Map<number, LinkState>();
-  let state = createLink(recording.seed);
+  let state = createLink(recording.seed, recording.terms);
   while (state.beat < recording.inputs.length) {
     const before = state;
     const step = again(before, recording, NOTHING_TAKEN);

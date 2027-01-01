@@ -80,6 +80,8 @@ export const tideFamilySchema = z
     }),
     /** Who lives in each town, and the slow loops that feed and mend it. The same law holds above and below. */
     town: z.strictObject({
+      /** Nights before a keeper may hand their world on. */
+      seasonNights: positive,
       handsMost: positive.max(6),
       skillTides: positive.max(3),
       hurtNights: positive,

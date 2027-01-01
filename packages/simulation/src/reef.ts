@@ -21,6 +21,8 @@ import {
   NAMES,
   passNight,
   useTool,
+  type Beginning,
+  type Legacy,
   type Town,
   type TownAction,
   type TownNight,
@@ -119,6 +121,9 @@ export interface ReefState {
   /** How badly the spring's intake is clogged. Each step costs warmth every tide. */
   clog: number;
   asleep: Record<Dwelling, boolean>;
+  /** Which keeping of this world it is, and what the one before handed on. */
+  season: number;
+  readonly legacy: Legacy | null;
   town: Town;
   /** What the town did last night. */
   lastTown: TownNight | null;
@@ -275,7 +280,10 @@ function prepare(state: ReefState): void {
   }
 }
 
-export function createReef(seed: string, { lessons = false, waters = seed } = {}): ReefState {
+export function createReef(
+  seed: string,
+  { lessons = false, waters = seed, season = 1, legacy = null }: Partial<Beginning> = {},
+): ReefState {
   const lesson = lessons ? 0 : null;
   const ledger = createLedger();
   const state: ReefState = {
@@ -297,7 +305,9 @@ export function createReef(seed: string, { lessons = false, waters = seed } = {}
     diver: { status: 'home', worked: 0 },
     clog: 0,
     asleep: { nursery: false, hall: false },
-    town: createTown(ledger, NAMES.reef),
+    season,
+    legacy,
+    town: createTown(ledger, NAMES.reef, legacy),
     lastTown: null,
     murky: false,
     trap: null,

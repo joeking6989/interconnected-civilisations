@@ -32,7 +32,7 @@ const JOB: Record<Job, string> = {
   explore: 'Explore',
   rest: 'Rest',
 };
-const CRAFT: Record<Job, string> = {
+export const CRAFT: Record<Job, string> = {
   line: 'fisher',
   net: 'netter',
   garden: 'gardener',
@@ -74,7 +74,7 @@ const FOUND: Record<Side, Record<Place, readonly [name: string, tale: string]>> 
     'bell-rock': ['The humming stone', 'You feel it in your teeth. We took two beams and did not stay.'],
   },
 };
-const TOOL: Record<Side, { readonly name: string; readonly use: string }> = {
+export const TOOL: Record<Side, { readonly name: string; readonly use: string }> = {
   coast: {
     name: 'winch',
     use: `Frees a grounded boat in half the time. Each pull burns ${law.tool.winchLight} oil.`,
@@ -105,6 +105,8 @@ export interface TownDesk {
   readonly town: Town;
   readonly ledger: Ledger;
   order(action: TownAction): void;
+  /** Opens the choice of what to hand on. Missing until the season has run its course, or while the world is shared. */
+  readonly retire?: () => void;
 }
 
 const NEED: { readonly [Kind in Need['kind']]: (need: Extract<Need, { kind: Kind }>) => string } = {
@@ -141,6 +143,7 @@ export function townPage(desk: TownDesk): Node[] {
     ...bench(desk),
     ...market(desk),
     ...finds(desk),
+    ...retiring(desk),
   ];
 }
 
@@ -233,6 +236,15 @@ function finds({ side, town: { found } }: TownDesk): Node[] {
     list.append(row);
   }
   return [text('h3', 'Places we have found'), list];
+}
+
+function retiring({ retire }: TownDesk): Node[] {
+  if (!retire) return [];
+  return [
+    text('h3', 'Handing it on'),
+    text('p', 'You have kept this place long enough to give it to somebody else, if you want to.'),
+    push('Choose what to leave them', retire),
+  ];
 }
 
 const TOLD: Record<TownNews['kind'], (news: { who: string; place: string; tool: string }) => string> = {

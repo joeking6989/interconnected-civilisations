@@ -126,7 +126,12 @@ export function openFrontDoor(game: Game): void {
               ),
             lost: () => game.say('Connection lost. Your world is sheltering until you are back.', 60),
             asked: () => game.say('Asked. You will both be shown if they ask too.', 8),
-            revealed: (reveal) => game.showReveal(reveal),
+            waiting: () => game.say('Asked. If they ask too, a new season starts for you both.', 8),
+            renewed: () => {
+              game.renewed();
+              game.say('A new season. New waters, and the same neighbour.', 8);
+            },
+            revealed: (reveal) => game.showReveal(reveal, (legacy) => hosted?.askForAnother(legacy)),
             left: () => game.say('Sharing has stopped. This world is yours alone now.', 8),
             over: (why) => {
               home();

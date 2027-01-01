@@ -520,6 +520,7 @@
     }
   },
   "town": {
+    "seasonNights": 6,
     "handsMost": 6,
     "skillTides": 2,
     "hurtNights": 3,

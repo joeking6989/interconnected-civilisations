@@ -10,6 +10,7 @@ import {
   type Sighting,
   type Test,
 } from '@holobiont/scientist';
+import { Journal } from './journal';
 import { fill, push, sheet, text } from './page';
 import type { Action } from './readout';
 
@@ -74,6 +75,7 @@ export interface RemoteAgent {
 export class Notebook {
   private scientist: Scientist;
   private guide: Guide = HOME_GUIDE;
+  readonly journal: Journal;
   private remembering: boolean;
   private on = true;
   private remote: RemoteAgent | null = null;
@@ -82,6 +84,7 @@ export class Notebook {
 
   constructor(readonly side: Side) {
     const memory = load(side);
+    this.journal = new Journal(side);
     this.remembering = memory !== null;
     this.scientist = new Scientist(memory);
   }
@@ -94,7 +97,8 @@ export class Notebook {
 
   /** The server's scientist has something new to say. */
   refresh(): void {
-    // The sheet is shared, and something else may be written on it by now.
+    // The sheet is shared, and something else may be written on it by now. Nor is a half-written note thrown away.
+    if (document.activeElement instanceof HTMLInputElement) return;
     if (!sheet.hidden && sheet.getAttribute('aria-label') === 'Notebook') this.redraw?.();
   }
 
@@ -117,7 +121,14 @@ export class Notebook {
     this.save();
   }
 
+  /** A new keeper starts with an empty notebook, and at most one mark from the last one. */
+  handOn(mark: number | null): void {
+    this.journal.handOn(mark);
+    if (!this.remote) this.order({ kind: 'forget' });
+  }
+
   observe(sighting: Sighting): void {
+    this.journal.observe(sighting);
     if (!this.on || this.remote) return;
     this.scientist.observe(sighting);
     if (sighting.tideBeat === 0) this.save();
@@ -187,7 +198,8 @@ export class Notebook {
       push('Forget everything', again({ kind: 'forget' })),
       push(report ? 'Turn it off' : 'Turn it on', again({ kind: 'watch', on: !report })),
     );
-    fill('Notebook', [...body, choices], shut);
+    const marks = this.journal.section(() => this.redraw?.());
+    fill('Notebook', [...body, choices, ...marks], shut);
   }
 
   private trial({ idea, trying }: Report, again: (order: NotebookOrder) => () => void): Node[] {

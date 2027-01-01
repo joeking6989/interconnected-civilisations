@@ -68,6 +68,20 @@ export class Coach {
     else this.show(script.fullTides(), () => {});
   }
 
+  /** The first thing a new keeper reads. */
+  welcome(season: number): void {
+    const card = {
+      small: `Season ${season}`,
+      title: 'A new keeper',
+      lines: [
+        'The waters are not the ones you knew, and nobody in town has met you.',
+        'The last keeper left you one thing at most. The rules have not changed. What you make of them can.',
+      ],
+      button: 'Start night 1',
+    };
+    this.show(card, () => {});
+  }
+
   /** Called every frame, so the first lesson can wait for a finger. */
   update(): void {
     const { session } = this.world;

@@ -26,10 +26,11 @@ const code = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const coastHand = z.strictObject({ kind: z.literal('beam'), aim: place, mode: z.enum(['narrow', 'broad']) });
 const reefHand = z.strictObject({ kind: z.literal('current'), from: place, to: place });
 
+const townHand = z.enum([...NAMES.coast, ...NAMES.reef]);
 const townDeeds = [
   z.strictObject({
     kind: z.literal('assign'),
-    hand: z.enum([...NAMES.coast, ...NAMES.reef]),
+    hand: townHand,
     job: z.enum(JOBS),
   }),
   z.strictObject({ kind: z.literal('start-tool') }),
@@ -59,6 +60,12 @@ const reefDeed = z.discriminatedUnion('kind', [
   ...townDeeds,
 ]);
 
+const legacyChoice = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('tool') }),
+  z.strictObject({ kind: z.literal('craft'), hand: townHand, job: z.enum(JOBS) }),
+]);
+export type LegacyChoice = z.infer<typeof legacyChoice>;
+
 export const HELLO = z.strictObject({ type: z.literal('hello'), seat: code });
 
 const experiment = z.enum(['dark', 'signal']);
@@ -85,6 +92,8 @@ const from = <Hand extends z.ZodType, Deed extends z.ZodType>(hand: Hand, deed: 
     z.strictObject({ type: z.literal('notebook'), order: notebookOrder }),
     /** Asks to be shown everything that passed. It needs both keepers to ask. */
     z.strictObject({ type: z.literal('reveal') }),
+    /** After the reveal: asks to keep two worlds side by side for another season, and says what to hand on. */
+    z.strictObject({ type: z.literal('again'), legacy: legacyChoice.nullable() }),
   ]);
 /** Everything a keeper may send, which depends on which world is theirs. */
 export const FROM_KEEPER = { coast: from(coastHand, coastDeed), reef: from(reefHand, reefDeed) } as const;
@@ -119,6 +128,10 @@ export type ToKeeper =
   /** A keeper's own notebook, sent to them alone when it has something new to say. Null while it is turned off. */
   | { readonly type: 'notebook'; readonly report: Report | null }
   | { readonly type: 'asked' }
+  /** This keeper has asked for another season. Nothing is said about the other. */
+  | { readonly type: 'waiting' }
+  /** Both asked. The same seat now opens a new pair of worlds. */
+  | { readonly type: 'renewed' }
   | { readonly type: 'revealed'; readonly reveal: Reveal }
   | { readonly type: 'left' };
 

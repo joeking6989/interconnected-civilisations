@@ -3,9 +3,11 @@ import {
   stepLink,
   viewCoast,
   viewReef,
+  type Beginning,
   type CoastAction,
   type CoastEvent,
   type CoastView,
+  type Legacy,
   type LinkState,
   type Outcome,
   type ReefAction,
@@ -25,7 +27,7 @@ export interface Host {
 const reasons = (outcomes: readonly Outcome[]) => outcomes.flatMap(({ reason }) => (reason ? [reason] : []));
 
 interface Rules<State, Action, Event> {
-  create(seed: string, options: { lessons: boolean }): State;
+  create(seed: string, options: Partial<Beginning>): State;
   step(
     state: State,
     intents: readonly (Action & { readonly id: string })[],
@@ -51,6 +53,13 @@ export class SoloHost<
 
   begin(lessons: boolean): void {
     this.saved = this.rules.create(this.seed, { lessons });
+    this.session.reset(this.saved);
+  }
+
+  /** Gives this world to a new keeper: new waters, a new town, and one thing from the old one. */
+  handOn(legacy: Legacy | null): void {
+    const season = this.session.state.season + 1;
+    this.saved = this.rules.create(`${this.seed}/season-${season}`, { season, legacy });
     this.session.reset(this.saved);
   }
 

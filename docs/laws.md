@@ -104,6 +104,16 @@ of light and burns 4 oil. The reef's screen keeps the intake clear for a night a
 **Trade.** Every second night a boat names two swaps. What is agreed is put aside at once, so it cannot be promised twice. One boat
 in six never arrives, and the goods go back on the shelf. One that does arrive scares off 2 fish.
 
+## Seasons
+
+After six nights a keeper may hand their world on. The next one has new waters and a new town, and gets at most one thing: a finished
+tool with the uses it has left, one person's craft, or one mark from the old keeper's own journal. The rules never change between
+seasons, so whatever two keepers have come to mean by a light or a shower is a custom and not a law.
+
+A linked pair can have another season together, but only after the reveal and only if both ask. Their seats then open a
+new pair of worlds and the old pair is deleted from the server. The server works out what can be handed on from the town
+it holds. The journal and its marks never leave the device.
+
 ## Weather is independent
 
 Natural rain, wind, daylight and swell are worked out from the session seed and the tide number alone, and so is the beat each storm breaks. No player action is an

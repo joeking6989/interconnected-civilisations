@@ -3,6 +3,7 @@ import { balance, fill, move, type Ledger } from './ledger';
 import { stream } from './rng';
 
 const law = tideFamily.town;
+const TIDES = Object.keys(tideFamily.tides) as TideName[];
 
 export const JOBS = ['line', 'net', 'garden', 'craft', 'explore', 'rest'] as const;
 export type Job = (typeof JOBS)[number];
@@ -37,6 +38,20 @@ export interface Hand {
   lost: number;
   /** The kinds of tide they have done each job under. Doing the same night again teaches nothing. */
   learned: Partial<Record<Job, TideName[]>>;
+}
+
+/** The one thing a season may hand on to the next. Everything else starts again. */
+export type Legacy =
+  | { readonly kind: 'tool'; readonly tool: Tool; readonly uses: number }
+  | { readonly kind: 'craft'; readonly hand: string; readonly job: Job };
+
+/** How a world begins. */
+export interface Beginning {
+  readonly lessons: boolean;
+  /** Where its weather comes from, which a linked pair shares. */
+  readonly waters: string;
+  readonly season: number;
+  readonly legacy: Legacy | null;
 }
 
 export interface Offer {
@@ -94,11 +109,35 @@ const store = (ledger: Ledger, unit: 'food' | 'timber' | 'herbs') =>
   balance(ledger, unit, unit === 'timber' ? 'yard' : 'larder');
 const shelf = (unit: 'food' | 'timber' | 'herbs') => (unit === 'timber' ? 'yard' : 'larder');
 
-export function createTown(ledger: Ledger, names: readonly string[]): Town {
+/** What a town could hand on tonight. */
+export function legaciesOf(town: Town): Legacy[] {
+  const { tool, hands } = town;
+  const made = tool && toolReady(town) ? [{ kind: 'tool' as const, tool: tool.kind, uses: tool.uses }] : [];
+  const crafts = hands.flatMap((hand) =>
+    JOBS.filter((job) => isSkilled(hand, job)).map((job) => ({
+      kind: 'craft' as const,
+      hand: hand.name,
+      job,
+    })),
+  );
+  return [...made, ...crafts];
+}
+
+function inherit(town: Town, legacy: Legacy): void {
+  if (legacy.kind === 'tool') {
+    town.tool = { kind: legacy.tool, nightsDone: law.tool.nights, uses: legacy.uses };
+    return;
+  }
+  // Whoever had the craft may have come later. Then the first of the new town has been taught it.
+  const heir = town.hands.find(({ name }) => name === legacy.hand) ?? town.hands[0];
+  if (heir) heir.learned[legacy.job] = TIDES.slice(0, law.skillTides);
+}
+
+export function createTown(ledger: Ledger, names: readonly string[], legacy: Legacy | null): Town {
   move(ledger, 'food', '~before', 'larder', law.larder.start);
   move(ledger, 'fish', '~sea', 'grounds', law.fish.start);
   const jobs: Job[] = ['line', 'line', 'garden', 'rest'];
-  return {
+  const town: Town = {
     hands: jobs.map((job, i) => newHand(names[i] as string, job)),
     strangers: names.slice(jobs.length),
     tool: null,
@@ -107,6 +146,8 @@ export function createTown(ledger: Ledger, names: readonly string[]): Town {
     offers: [],
     agreed: null,
   };
+  if (legacy) inherit(town, legacy);
+  return town;
 }
 
 const newHand = (name: string, job: Job): Hand => ({
