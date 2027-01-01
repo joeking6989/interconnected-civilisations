@@ -27,6 +27,12 @@ const WORDS = {
     dark: 'Push nothing up the tall vents for 12 seconds.',
     try: 'Push water up one tall vent in an uneven rhythm: two short bursts, a gap, then one more. Do it twice.',
   },
+  sky: {
+    falling: 'warm air',
+    signal: 'dropped water or parted the clouds',
+    dark: 'Drop no water and leave the clouds alone for 12 seconds.',
+    try: 'Drop water, wait, then part the clouds on the same side. Do it twice.',
+  },
 } as const;
 const TESTS_SHOWN = 6;
 const seconds = (beats: number) => beats / 2;

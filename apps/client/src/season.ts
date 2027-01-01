@@ -1,7 +1,7 @@
-import { legaciesOf, type Legacy, type Side, type Town } from '@holobiont/simulation';
+import { legaciesOf, type Legacy, type Side } from '@holobiont/simulation';
 import { drawMark, type Journal } from './journal';
 import { push, text } from './page';
-import { CRAFT, TOOL } from './town';
+import { CRAFT, TOOL, type TownDesk, type TownSide } from './town';
 
 /** What a keeper chose to hand on: something the town has, a mark from their own journal, or nothing. */
 export interface Bequest {
@@ -9,7 +9,7 @@ export interface Bequest {
   readonly mark: number | null;
 }
 
-const legacyText = (legacy: Legacy, side: Side) =>
+const legacyText = (legacy: Legacy, side: TownSide) =>
   legacy.kind === 'tool'
     ? `The ${TOOL[side].name}, with ${legacy.uses} uses left`
     : `${legacy.hand}'s craft as a ${CRAFT[legacy.job]}`;
@@ -17,7 +17,7 @@ const legacyText = (legacy: Legacy, side: Side) =>
 /** Offers everything that could be handed on. Pressing one of them is the choice. */
 export function handOnPage(
   side: Side,
-  town: Town,
+  desk: TownDesk | null,
   journal: Journal,
   choose: (bequest: Bequest) => void,
 ): Node[] {
@@ -27,8 +27,8 @@ export function handOnPage(
       'A new keeper takes over, with new waters and a new town. You can leave them one thing. Everything else ends here, your marks and the notebook too.',
     ),
   ];
-  for (const legacy of legaciesOf(town)) {
-    nodes.push(push(legacyText(legacy, side), () => choose({ legacy, mark: null })));
+  for (const legacy of desk ? legaciesOf(desk.town) : []) {
+    nodes.push(push(legacyText(legacy, (desk as TownDesk).side), () => choose({ legacy, mark: null })));
   }
   for (const mark of journal.all.filter(({ note, struck }) => note !== '' && !struck)) {
     const button = push('', () => choose({ legacy: null, mark: mark.id }));

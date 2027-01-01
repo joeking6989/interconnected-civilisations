@@ -6,11 +6,14 @@ import {
   createLink,
   cutLink,
   HOMES,
+  LANDS_ON,
+  SENT_BY,
   stepLink,
   type Intent,
   type LinkState,
   type ReefIntent,
   type SettledTransfer,
+  type SkyIntent,
   type Side,
   type Terms,
 } from '@holobiont/simulation';
@@ -19,6 +22,7 @@ import {
 export interface Inputs {
   readonly coast: readonly Intent[] | null;
   readonly reef: readonly ReefIntent[] | null;
+  readonly sky?: readonly SkyIntent[] | null;
 }
 
 /** Everything needed to play a pair again exactly as it happened. */
@@ -46,7 +50,7 @@ export interface Passage {
   readonly clock: readonly [number, number];
 }
 
-export type Gauge = 'barrel' | 'farm' | 'bank' | 'west-light' | 'east-light' | 'air';
+export type Gauge = 'barrel' | 'farm' | 'bank' | 'west-light' | 'east-light' | 'air' | 'warmth';
 /** The same night played twice, with one passage taken out of the second. */
 export interface Difference {
   readonly passage: number;
@@ -62,11 +66,6 @@ export interface Reveal {
   readonly differences: readonly Difference[];
 }
 
-const LANDS_ON: Record<RouteName, Side> = {
-  'surface-light': 'reef',
-  'river-silt': 'reef',
-  'reef-rain': 'coast',
-};
 /** Passages closer together than this are one, because a hand has to rest between holds. */
 const SAME_PASSAGE = 3;
 const PASSAGES_KEPT = 60;
@@ -85,7 +84,7 @@ function again(state: LinkState, { inputs, cutAt }: Recording, without: Readonly
 const NOTHING_TAKEN: ReadonlySet<number> = new Set();
 
 /** What each world's instruments say about how the night is going, in whole grains or plots. */
-function gauges({ coast, reef }: LinkState, side: Side): Partial<Record<Gauge, number>> {
+function gauges({ coast, reef, sky }: LinkState, side: Side): Partial<Record<Gauge, number>> {
   if (side === 'coast') {
     return {
       barrel: balance(coast.ledger, 'water', 'cistern'),
@@ -93,6 +92,7 @@ function gauges({ coast, reef }: LinkState, side: Side): Partial<Record<Gauge, n
       bank: coast.bank.plots.filter((plot) => plot !== 'bare').length,
     };
   }
+  if (side === 'sky') return { warmth: balance(sky.ledger, 'heat', 'store') };
   const usable = (bed: BedName) => reef.lit[bed].landed - reef.lit[bed].blocked;
   const inBubbles = reef.bubbles.length * tideFamily.reef.bubble.grains;
   const homes = [...HOMES, ...BEDS.map((bed) => `kelp-${bed}`)];
@@ -142,7 +142,7 @@ export function reveal(recording: Recording, saved: LinkState): Reveal {
     const before = state;
     const step = again(before, recording, NOTHING_TAKEN);
     for (const { id, route } of step.sent) {
-      const sender = before[LANDS_ON[route] === 'reef' ? 'coast' : 'reef'];
+      const sender = before[SENT_BY[route]];
       clocks.set(id, [sender.nights + 1, sender.tideBeat]);
     }
     if (step.sent.length > 0) wanted.set(before.beat, before);
@@ -182,8 +182,9 @@ export function reveal(recording: Recording, saved: LinkState): Reveal {
 }
 
 /** Old answers to button presses are kept beside a saved world and not in it, so they are left out of the match. */
-const plain = ({ coast, reef, ...rest }: LinkState) => ({
+const plain = ({ coast, reef, sky, ...rest }: LinkState) => ({
   ...rest,
   coast: { ...coast, outcomes: {} },
   reef: { ...reef, outcomes: {} },
+  sky: { ...sky, outcomes: {} },
 });

@@ -39,6 +39,30 @@
       "delayBeats": 8,
       "grainsPerBeat": 1,
       "expiryBeats": 8
+    },
+    "lamp-warmth": {
+      "unit": "heat",
+      "delayBeats": 5,
+      "grainsPerBeat": 1,
+      "expiryBeats": 8
+    },
+    "vent-warmth": {
+      "unit": "heat",
+      "delayBeats": 7,
+      "grainsPerBeat": 1,
+      "expiryBeats": 8
+    },
+    "cloud-rain": {
+      "unit": "water",
+      "delayBeats": 5,
+      "grainsPerBeat": 1,
+      "expiryBeats": 8
+    },
+    "moonlight": {
+      "unit": "light",
+      "delayBeats": 3,
+      "grainsPerBeat": 1,
+      "expiryBeats": 8
     }
   },
   "coast": {
@@ -559,5 +583,97 @@
     },
     "wearyLight": 5,
     "wearyHeat": 8
+  },
+  "sky": {
+    "ceiling": 1200,
+    "edge": 420,
+    "layers": 4,
+    "wind": [7, 11],
+    "raft": {
+      "start": {
+        "x": 0,
+        "y": 120
+      },
+      "lift": 3,
+      "sink": 1,
+      "riseMost": 18,
+      "sinkMost": 14
+    },
+    "gardens": {
+      "west": {
+        "x": -280,
+        "y": 480,
+        "r": 95
+      },
+      "east": {
+        "x": 280,
+        "y": 700,
+        "r": 95
+      },
+      "high": {
+        "x": 0,
+        "y": 1060,
+        "r": 95
+      }
+    },
+    "gardenWater": 8,
+    "tank": {
+      "capacity": 16,
+      "perBeat": 2,
+      "cloudTop": 160
+    },
+    "store": {
+      "start": 90,
+      "capacity": 160,
+      "perTide": 60
+    },
+    "wood": {
+      "west": 12,
+      "east": 12,
+      "high": 24
+    },
+    "warmAir": {
+      "from": 120,
+      "to": 420,
+      "top": 760,
+      "lift": 2,
+      "spells": [2, 4],
+      "beatsEach": [2, 4]
+    },
+    "thunder": {
+      "y": 880,
+      "r": 110,
+      "reach": [180, 300],
+      "spills": 2
+    },
+    "ballast": 4,
+    "part": {
+      "heat": 12,
+      "beats": 24,
+      "moonEvery": 3
+    },
+    "catchOneIn": 2,
+    "lessons": [
+      {
+        "name": "rise",
+        "uses": []
+      },
+      {
+        "name": "winds",
+        "uses": ["east"]
+      },
+      {
+        "name": "fuel",
+        "uses": ["east", "fuel"]
+      },
+      {
+        "name": "thunder",
+        "uses": ["east", "fuel", "thunder"]
+      },
+      {
+        "name": "ballast",
+        "uses": ["east", "fuel", "thunder", "ballast"]
+      }
+    ]
   }
 }

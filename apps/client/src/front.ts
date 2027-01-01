@@ -7,7 +7,10 @@ import { canShare, joinPair, openPair, RemoteHost, savedSeat, type Seat } from '
 const WORLDS: Record<Side, { title: string; note: string }> = {
   coast: { title: 'Keep the lighthouse', note: 'Guide the supply boats home through the fog' },
   reef: { title: 'Keep the reef', note: 'Push air down to the homes under the sea' },
+  sky: { title: 'Keep the sky', note: 'Float from garden to garden on whatever wind there is' },
 };
+
+const NAMES: Record<Side, string> = { coast: 'lighthouse', reef: 'reef', sky: 'sky' };
 
 const TERMS =
   "Another person's game can change the light, sea and rain in yours, and yours can change theirs. You won't be told " +
@@ -40,42 +43,55 @@ export function openFrontDoor(game: Game): void {
     game.stop();
     hosted = null;
     const seat = savedSeat();
-    const names = { coast: 'lighthouse', reef: 'reef' };
-    homeMenu = showMenu('A town above the water. A town below it. Pick one and keep it alive.', [
-      { ...WORLDS.coast, press: () => choose('coast') },
-      { ...WORLDS.reef, press: () => choose('reef') },
-      {
-        title: 'Try both sides on this device',
-        note: 'Swap between them and see what one does to the other',
-        press: () => {
-          hideMenu();
-          game.playTwoSeats();
+    homeMenu = showMenu(
+      'One sea, one sky, and somebody keeping each part of it. Pick one and keep it alive.',
+      [
+        { ...WORLDS.coast, press: () => choose('coast') },
+        { ...WORLDS.reef, press: () => choose('reef') },
+        { ...WORLDS.sky, press: () => choose('sky') },
+        {
+          title: 'Try every side on this device',
+          note: 'Swap between them and see what one does to another',
+          press: () => {
+            hideMenu();
+            game.playEverySeat();
+          },
         },
-      },
-      ...(sharing && seat
-        ? [{ title: `Back to your shared ${names[seat.side]}`, press: () => takeSeat(seat) }]
-        : []),
-      ...(sharing && !seat
-        ? [{ title: 'Share your weather', note: "Let someone else's game into yours", press: offer }]
-        : []),
-    ]);
+        ...(sharing && seat
+          ? [{ title: `Back to your shared ${NAMES[seat.side]}`, press: () => takeSeat(seat) }]
+          : []),
+        ...(sharing && !seat
+          ? [{ title: 'Share your weather', note: "Let someone else's game into yours", press: offer }]
+          : []),
+      ],
+    );
   }
 
   function offer(): void {
     const share = async (side: Side) => {
       const opened = await openPair(side);
       if (!opened?.invite) return trouble("That didn't work. Try again in a minute.");
-      const link = new URL(`#join=${opened.invite}`, location.href.split('#')[0]).href;
-      const send = async () => {
+      const send = async (invite: string) => {
+        const link = new URL(`#join=${invite}`, location.href.split('#')[0]).href;
         if (navigator.share) await navigator.share({ url: link }).catch(() => {});
         else {
           await navigator.clipboard.writeText(link);
           ready('Copied. Paste it to one person.');
         }
       };
+      const { invite, also } = opened;
       const ready = (note: string) =>
         showMenu('Your world is ready. Send the invite now or later today, and start whenever you like.', [
-          { title: 'Send the invite', note, press: () => void send() },
+          { title: 'Send the invite', note, press: () => void send(invite) },
+          ...(also
+            ? [
+                {
+                  title: 'Invite a third',
+                  note: `For the ${NAMES[also.side]}. You don't have to`,
+                  press: () => void send(also.invite),
+                },
+              ]
+            : []),
           { title: 'Start playing', press: () => takeSeat(opened) },
         ]);
       ready('It works once and lasts a day');
@@ -83,6 +99,7 @@ export function openFrontDoor(game: Game): void {
     showMenu(TERMS, [
       { title: 'Share my lighthouse', press: () => void share('coast') },
       { title: 'Share my reef', press: () => void share('reef') },
+      { title: 'Share my sky', press: () => void share('sky') },
       { title: 'Back', press: home },
     ]);
   }

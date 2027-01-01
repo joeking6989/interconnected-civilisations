@@ -28,6 +28,11 @@ const ROWS: Record<Side, readonly [string, number][]> = {
     ['Light, east', 2],
     ['You pushed a vent', 4],
   ],
+  sky: [
+    ['Warm air, west', 1],
+    ['Warm air, east', 2],
+    ['You let something fall', 4],
+  ],
 };
 
 const key = (side: Side) => `holobiont.journal.${side}`;

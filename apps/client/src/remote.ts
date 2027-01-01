@@ -3,7 +3,7 @@ import { readGuide, type Guide } from '@holobiont/scientist';
 import type { FromKeeper, GuideReply, SeatReply, ToKeeper } from '@holobiont/protocol';
 import { CLOSED } from '@holobiont/protocol/codes';
 import { tideFamily } from '@holobiont/rules';
-import type { Legacy, Side } from '@holobiont/simulation';
+import { SIDES, type Legacy, type Side } from '@holobiont/simulation';
 import type { Host } from './host';
 import type { Notebook, RemoteAgent } from './notebook';
 import type { Session, WorldEvent, WorldState } from './session';
@@ -20,7 +20,7 @@ export type Seat = Pick<SeatReply, 'seat' | 'side'>;
 export function savedSeat(): Seat | null {
   try {
     const { seat, side } = JSON.parse(localStorage.getItem(KEY) ?? 'null') ?? {};
-    return typeof seat === 'string' && (side === 'coast' || side === 'reef') ? { seat, side } : null;
+    return typeof seat === 'string' && SIDES.includes(side) ? { seat, side } : null;
   } catch {
     return null;
   }

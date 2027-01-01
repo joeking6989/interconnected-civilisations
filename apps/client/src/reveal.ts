@@ -18,6 +18,7 @@ const GAUGE: Record<Gauge, string> = {
   'west-light': 'light the west kelp could use',
   'east-light': 'light the east kelp could use',
   air: 'air on the reef',
+  warmth: 'warmth in the stove',
 };
 
 function told({ route, place, beats, arrived, clock, sent, due }: Passage): string {
@@ -35,6 +36,14 @@ function told({ route, place, beats, arrived, clock, sent, due }: Passage): stri
         : `It fell as rain on the ${place} side ${later} later.`;
       return `${when} The reef pushed warm water up the ${place} vent for ${seconds(beats)}. ${end}`;
     }
+    case 'lamp-warmth':
+      return `${when} The hot lens warmed the air on the ${place} side for ${seconds(beats)}. ${lost ? 'Nobody was up there to feel it.' : `It reached the sky ${later} later.`}`;
+    case 'vent-warmth':
+      return `${when} The raft caught some of the reef's warm water on the ${place} side before it could fall as rain: ${beats} ${beats === 1 ? 'grain' : 'grains'}.`;
+    case 'cloud-rain':
+      return `${when} The raft let some water go over the ${place} side. ${lost ? 'Nobody was there to receive it.' : `It fell on the coast ${later} later.`}`;
+    case 'moonlight':
+      return `${when} The clouds were drawn apart over the ${place} side. ${lost ? 'Nobody was there to receive it.' : `Moonlight reached the ${place} kelp ${later} later.`}`;
     case 'river-silt': {
       const end = lost ? 'It settled nowhere.' : `It came down on the ${place} kelp ${later} later.`;
       return `${when} A storm washed ${seconds(beats)} of soil off the bare bank. ${end}`;
@@ -47,14 +56,14 @@ const compared = ({ changed }: Difference) =>
     ? 'It made no difference that night.'
     : `Without it: ${changed.map((one) => `${one.without} ${GAUGE[one.gauge]} instead of ${one.with}`).join(', ')}.`;
 
-/** Everything that passed between the two worlds, newest first. */
+/** Everything that passed between the worlds, newest first. */
 export function revealPage({ exact, passages, differences }: Reveal): Node[] {
   if (!exact) {
     return [
       text('p', "Playing it back didn't give the same two worlds, so there is nothing here worth trusting."),
     ];
   }
-  if (passages.length === 0) return [text('p', 'Nothing passed between the two worlds. It was all weather.')];
+  if (passages.length === 0) return [text('p', 'Nothing passed between the worlds. It was all weather.')];
   const list = text('ul', '', 'passages');
   passages.forEach((passage, i) => {
     const row = text('li', '');
@@ -64,11 +73,8 @@ export function revealPage({ exact, passages, differences }: Reveal): Node[] {
     list.prepend(row);
   });
   return [
-    text(
-      'p',
-      'This is what passed between the lighthouse and the reef. Everything else you saw was weather.',
-    ),
-    text('small', 'Both worlds were played again from what each keeper did, and came out exactly the same.'),
+    text('p', 'This is what passed between the worlds. Everything else you saw was weather.'),
+    text('small', 'Every world was played again from what its keeper did, and came out exactly the same.'),
     list,
   ];
 }

@@ -9,7 +9,11 @@ import {
   type ReefView,
   type Refusal,
   type ReefRefusal,
+  SIDES,
   type Side,
+  type SkyEvent,
+  type SkyRefusal,
+  type SkyView,
 } from '@holobiont/simulation';
 import type { Guide, Report } from '@holobiont/scientist';
 import { z } from 'zod';
@@ -25,6 +29,9 @@ const code = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 /** What a hand can be doing. It is sent when it changes, and the server reads it once a beat. */
 const coastHand = z.strictObject({ kind: z.literal('beam'), aim: place, mode: z.enum(['narrow', 'broad']) });
 const reefHand = z.strictObject({ kind: z.literal('current'), from: place, to: place });
+
+/** The sky's hand has nothing to say but that it is down. */
+const skyHand = z.strictObject({ kind: z.literal('burn') });
 
 const townHand = z.enum([...NAMES.coast, ...NAMES.reef]);
 const townDeeds = [
@@ -58,6 +65,11 @@ const reefDeed = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.enum(['send-diver', 'empty-trap']) }),
   z.strictObject({ kind: z.literal('set-trap'), bed: z.enum(['west', 'east']) }),
   ...townDeeds,
+]);
+
+const skyDeed = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('drop-water') }),
+  z.strictObject({ kind: z.literal('part-clouds'), side: z.enum(['west', 'east']) }),
 ]);
 
 const legacyChoice = z.discriminatedUnion('kind', [
@@ -96,16 +108,22 @@ const from = <Hand extends z.ZodType, Deed extends z.ZodType>(hand: Hand, deed: 
     z.strictObject({ type: z.literal('again'), legacy: legacyChoice.nullable() }),
   ]);
 /** Everything a keeper may send, which depends on which world is theirs. */
-export const FROM_KEEPER = { coast: from(coastHand, coastDeed), reef: from(reefHand, reefDeed) } as const;
+export const FROM_KEEPER = {
+  coast: from(coastHand, coastDeed),
+  reef: from(reefHand, reefDeed),
+  sky: from(skyHand, skyDeed),
+} as const;
 
 export type CoastHand = z.infer<typeof coastHand>;
 export type ReefHand = z.infer<typeof reefHand>;
+export type SkyHand = z.infer<typeof skyHand>;
+export type SkyDeed = z.infer<typeof skyDeed>;
 export type CoastDeed = z.infer<typeof coastDeed>;
 export type ReefDeed = z.infer<typeof reefDeed>;
 export type FromKeeper = z.infer<(typeof FROM_KEEPER)[Side]>;
 
 /** The answer to a deed. Stale means it was decided too long ago to still be what the keeper wants. */
-export type DeedOutcome = Outcome<Refusal | ReefRefusal | 'stale'>;
+export type DeedOutcome = Outcome<Refusal | ReefRefusal | SkyRefusal | 'stale'>;
 
 export type ToKeeper =
   | {
@@ -114,14 +132,14 @@ export type ToKeeper =
       readonly beat: number;
       /** Whether this world still shares its weather. */
       readonly sharing: boolean;
-      readonly world: CoastView | ReefView;
+      readonly world: CoastView | ReefView | SkyView;
     }
   | {
       readonly type: 'beat';
       /** Counts up by one. A jump means this keeper was away. */
       readonly beat: number;
-      readonly world: CoastView | ReefView;
-      readonly events: readonly (CoastEvent | ReefEvent)[];
+      readonly world: CoastView | ReefView | SkyView;
+      readonly events: readonly (CoastEvent | ReefEvent | SkyEvent)[];
       readonly outcomes: readonly DeedOutcome[];
     }
   | { readonly type: 'outcome'; readonly outcome: DeedOutcome }
@@ -145,11 +163,13 @@ export interface GuideReply {
   readonly readAt: string | null;
 }
 
-export const OPEN_REQUEST = z.strictObject({ side: z.enum(['coast', 'reef']), consent: z.literal(true) });
+export const OPEN_REQUEST = z.strictObject({ side: z.enum(SIDES), consent: z.literal(true) });
 export const JOIN_REQUEST = z.strictObject({ invite: code, consent: z.literal(true) });
 /** `invite` is only there for whoever opened the pair. */
 export interface SeatReply {
   readonly seat: string;
   readonly side: Side;
   readonly invite?: string;
+  /** A second invite, for the third world, and only for whoever opened the pair. */
+  readonly also?: { readonly side: Side; readonly invite: string };
 }

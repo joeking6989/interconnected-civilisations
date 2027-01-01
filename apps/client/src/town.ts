@@ -41,7 +41,10 @@ export const CRAFT: Record<Job, string> = {
   rest: 'sleeper',
 };
 /** What each place turned out to be, in the words of whoever found it. */
-const FOUND: Record<Side, Record<Place, readonly [name: string, tale: string]>> = {
+/** The worlds with a town in them. */
+export type TownSide = Exclude<Side, 'sky'>;
+
+const FOUND: Record<TownSide, Record<Place, readonly [name: string, tale: string]>> = {
   coast: {
     'reading-room': [
       'The reading room',
@@ -74,7 +77,7 @@ const FOUND: Record<Side, Record<Place, readonly [name: string, tale: string]>> 
     'bell-rock': ['The humming stone', 'You feel it in your teeth. We took two beams and did not stay.'],
   },
 };
-export const TOOL: Record<Side, { readonly name: string; readonly use: string }> = {
+export const TOOL: Record<TownSide, { readonly name: string; readonly use: string }> = {
   coast: {
     name: 'winch',
     use: `Frees a grounded boat in half the time. Each pull burns ${law.tool.winchLight} oil.`,
@@ -101,7 +104,7 @@ export const TOWN_REFUSED: Record<Exclude<TownRefusal, 'not-taught-yet'>, string
 
 /** What a keeper can see of their own town, and how they tell it what to do. */
 export interface TownDesk {
-  readonly side: Side;
+  readonly side: TownSide;
   readonly town: Town;
   readonly ledger: Ledger;
   order(action: TownAction): void;
@@ -279,7 +282,7 @@ const ORDER: readonly TownNews['kind'][] = [
 ];
 
 /** Last night in town, in a few lines for the morning card. */
-export function townStory(side: Side, night: TownNight | null): string[] {
+export function townStory(side: TownSide, night: TownNight | null): string[] {
   if (!night) return [];
   const rank = ({ kind }: TownNews) => ORDER.indexOf(kind);
   return [...night.news]

@@ -9,7 +9,11 @@ export interface Card {
   readonly button: string;
 }
 
-const GRADUATED = { coast: 'holobiont.graduated', reef: 'holobiont.graduated.reef' };
+const GRADUATED = {
+  coast: 'holobiont.graduated',
+  reef: 'holobiont.graduated.reef',
+  sky: 'holobiont.graduated.sky',
+};
 
 /** Remembers on this device that a world's lessons are done. Private windows may refuse, which is fine. */
 export function hasGraduated(side: World['side']): boolean {

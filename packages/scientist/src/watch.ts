@@ -1,5 +1,5 @@
 import { tideFamily } from '@holobiont/rules';
-import { BEDS, type CoastView, type ReefView } from '@holobiont/simulation';
+import { BEDS, type CoastView, type ReefView, type SkyView } from '@holobiont/simulation';
 
 /** The two places each keeper can see weather over, west then east. */
 export const PLACES = BEDS;
@@ -43,5 +43,16 @@ export function watchReef(state: ReefView): Sighting {
       clog < spring.clogMax &&
       PLACES.some((place) => within(current.to, chimneys[place])),
     calm: diver.status !== 'working' && !asleep.nursery && !asleep.hall,
+  };
+}
+
+export function watchSky(state: SkyView): Sighting {
+  const { warm, falling, parted, struck, beat, tideBeat } = state;
+  return {
+    beat,
+    tideBeat,
+    seen: [warm.west > 0, warm.east > 0],
+    sent: falling !== null || parted !== null,
+    calm: !struck,
   };
 }

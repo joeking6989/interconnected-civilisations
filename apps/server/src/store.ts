@@ -8,12 +8,12 @@ import { TIDE_FAMILY_HASH } from '@holobiont/rules';
 import type { Recording, Reveal } from '@holobiont/reveal';
 import {
   createLink,
+  SIDES,
   termsOf,
   type Legacy,
   type Terms,
-  type Intent,
+  type LinkIntents,
   type LinkState,
-  type ReefIntent,
   type SettledTransfer,
   type Side,
   type Transfer,
@@ -44,7 +44,7 @@ const SCHEMA = `
   ) STRICT, WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS beats (
     pair TEXT NOT NULL REFERENCES pairs ON DELETE CASCADE, beat INTEGER NOT NULL,
-    coast TEXT, reef TEXT, PRIMARY KEY (pair, beat)
+    coast TEXT, reef TEXT, sky TEXT, PRIMARY KEY (pair, beat)
   ) STRICT, WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS deeds (
     pair TEXT NOT NULL REFERENCES pairs ON DELETE CASCADE, side TEXT NOT NULL, id TEXT NOT NULL,
@@ -74,8 +74,8 @@ export interface Seat {
 export interface BeatRecord {
   readonly beat: number;
   readonly state: LinkState;
-  /** What each keeper did, or null if they were away. Enough, with the seed, to replay the pair exactly. */
-  readonly intents: { readonly coast: readonly Intent[] | null; readonly reef: readonly ReefIntent[] | null };
+  /** What each keeper did, or null if they were away. Enough, with the seed, to replay them all exactly. */
+  readonly intents: LinkIntents;
   readonly outcomes: Record<Side, readonly DeedOutcome[]>;
   readonly sent: readonly Transfer[];
   readonly settled: readonly SettledTransfer[];
@@ -84,7 +84,8 @@ export interface BeatRecord {
 const secret = () => randomBytes(32).toString('base64url');
 /** Only hashes are stored, so reading the database does not let anyone take a seat. */
 const hashed = (value: string) => createHash('sha256').update(value).digest('hex');
-const other = (side: Side): Side => (side === 'coast' ? 'reef' : 'coast');
+/** Raised whenever a table changes shape. Shared worlds are short-lived, so an older file is emptied, not converted. */
+const SHAPE = 2;
 
 /** The only thing that touches the database. One process at a time may own the file. */
 export class Store {
@@ -97,7 +98,25 @@ export class Store {
     if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     this.db = new DatabaseSync(file);
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;');
+    const shape = Number(this.db.prepare('PRAGMA user_version').get()?.user_version);
+    if (shape !== SHAPE) this.empty();
     this.db.exec(SCHEMA);
+  }
+
+  private empty(): void {
+    const tables = [
+      'beats',
+      'deeds',
+      'notebooks',
+      'transfers',
+      'again',
+      'asked',
+      'invites',
+      'seats',
+      'pairs',
+    ];
+    for (const table of tables) this.db.exec(`DROP TABLE IF EXISTS ${table}`);
+    this.db.exec(`PRAGMA user_version = ${SHAPE}`);
   }
 
   private together<Result>(work: () => Result): Result {
@@ -120,17 +139,18 @@ export class Store {
     return Number(this.db.prepare('SELECT count(*) AS n FROM pairs').get()?.n);
   }
 
-  /** Opens a pair and seats whoever asked for it. The other seat waits behind a one-use invite. */
-  open(side: Side): { seat: string; invite: string } {
-    const [seat, invite] = [secret(), secret()];
+  /** Opens linked worlds and seats whoever asked. Each other seat waits behind its own one-use invite. */
+  open(side: Side): { seat: string; invite: string; also: { side: Side; invite: string } } {
+    const [seat, invite, second] = [secret(), secret(), secret()];
+    const [near, far] = SIDES.filter((one) => one !== side) as [Side, Side];
     this.together(() => {
       const id = this.create(createLink(randomUUID()));
       this.seat(seat, id, side);
-      this.db
-        .prepare('INSERT INTO invites VALUES (?, ?, ?, ?)')
-        .run(hashed(invite), id, other(side), this.now() + LIFETIME.invite);
+      const add = this.db.prepare('INSERT INTO invites VALUES (?, ?, ?, ?)');
+      add.run(hashed(invite), id, near, this.now() + LIFETIME.invite);
+      add.run(hashed(second), id, far, this.now() + LIFETIME.invite);
     });
-    return { seat, invite };
+    return { seat, invite, also: { side: far, invite: second } };
   }
 
   /** Swaps an invite for a seat. Unknown, used and expired invites all look the same from outside. */
@@ -184,14 +204,15 @@ export class Store {
     this.together(() => {
       this.saveState(pair, state);
       this.db
-        .prepare('INSERT INTO beats VALUES (?, ?, ?, ?)')
+        .prepare('INSERT INTO beats VALUES (?, ?, ?, ?, ?)')
         .run(
           pair,
           beat,
           intents.coast && JSON.stringify(intents.coast),
           intents.reef && JSON.stringify(intents.reef),
+          intents.sky ? JSON.stringify(intents.sky) : null,
         );
-      for (const side of ['coast', 'reef'] as const) {
+      for (const side of SIDES) {
         for (const outcome of outcomes[side]) this.answer(pair, side, outcome);
       }
       const insert = this.db.prepare('INSERT INTO transfers VALUES (?, ?, ?, ?, ?, ?, ?, NULL)');
@@ -223,10 +244,20 @@ export class Store {
     for (const { id, end } of settled) update.run(end, pair, id);
   }
 
-  /** Remembers that a keeper wants the reveal. True once both do. */
+  /** How many people have a seat here. One alone still waits for a second. */
+  private seated(pair: string): number {
+    return Math.max(
+      2,
+      Number(this.db.prepare('SELECT count(*) AS n FROM seats WHERE pair = ?').get(pair)?.n),
+    );
+  }
+
+  /** Remembers that a keeper wants the reveal. True once everybody does. */
   ask(pair: string, side: Side): boolean {
     this.db.prepare('INSERT OR IGNORE INTO asked VALUES (?, ?)').run(pair, side);
-    return this.db.prepare('SELECT count(*) AS n FROM asked WHERE pair = ?').get(pair)?.n === 2;
+    return (
+      this.db.prepare('SELECT count(*) AS n FROM asked WHERE pair = ?').get(pair)?.n === this.seated(pair)
+    );
   }
 
   saveReveal(pair: string, reveal: Reveal): void {
@@ -249,14 +280,14 @@ export class Store {
         .prepare('INSERT OR REPLACE INTO again VALUES (?, ?, ?)')
         .run(pair, side, legacy && JSON.stringify(legacy));
       const rows = this.db.prepare('SELECT side, legacy FROM again WHERE pair = ?').all(pair);
-      if (rows.length < 2) return false;
+      if (rows.length < this.seated(pair)) return false;
       const of = (wanted: Side) => {
         const kept = rows.find((row) => row.side === wanted)?.legacy;
         return typeof kept === 'string' ? (JSON.parse(kept) as Legacy) : null;
       };
       const terms: Terms = {
         season: this.load(pair).coast.season + 1,
-        legacies: { coast: of('coast'), reef: of('reef') },
+        legacies: { coast: of('coast'), reef: of('reef'), sky: null },
       };
       const next = this.create(createLink(randomUUID(), terms));
       this.db.prepare('UPDATE seats SET pair = ? WHERE pair = ?').run(next, pair);
@@ -292,9 +323,9 @@ export class Store {
       terms: termsOf(state),
       cutAt: typeof row?.cut === 'number' ? row.cut : null,
       inputs: this.db
-        .prepare('SELECT coast, reef FROM beats WHERE pair = ? ORDER BY beat')
+        .prepare('SELECT coast, reef, sky FROM beats WHERE pair = ? ORDER BY beat')
         .all(pair)
-        .map(({ coast, reef }) => ({ coast: read(coast), reef: read(reef) })),
+        .map(({ coast, reef, sky }) => ({ coast: read(coast), reef: read(reef), sky: read(sky) })),
     };
   }
 

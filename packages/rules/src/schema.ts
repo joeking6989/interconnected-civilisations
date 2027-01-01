@@ -9,6 +9,9 @@ export const REEF_MECHANICS = ['hall', 'silt', 'warmth', 'reserve', 'dive', 'tra
 /** Parts of the coast that can be held back until the player has been taught them. */
 export const MECHANICS = ['farm', 'heat', 'oil', 'ferry', 'scout', 'salt', 'bank'] as const;
 
+/** Parts of the sky that can be held back until the player has been taught them. */
+export const SKY_MECHANICS = ['east', 'fuel', 'thunder', 'ballast', 'high', 'clouds'] as const;
+
 const count = z.number().int().nonnegative();
 const positive = z.number().int().positive();
 const coordinate = z.number().int().min(-2000).max(2000);
@@ -26,13 +29,14 @@ const route = <U extends 'light' | 'water'>(unit: U) =>
     expiryBeats: positive.max(60),
   });
 
-/** Something the weather carries because of how the land was left. Nobody holds it open, so it has no rhythm. */
-const carried = z.strictObject({
-  unit: z.literal('soil'),
-  delayBeats: positive.max(60),
-  grainsPerBeat: z.literal(1),
-  expiryBeats: positive.max(60),
-});
+/** Something the weather carries because of what was done or left undone. Nobody holds it open, so it has no rhythm. */
+const carried = <U extends 'soil' | 'heat' | 'water' | 'light'>(unit: U) =>
+  z.strictObject({
+    unit: z.literal(unit),
+    delayBeats: positive.max(60),
+    grainsPerBeat: z.literal(1),
+    expiryBeats: positive.max(60),
+  });
 
 const beamMode = z.strictObject({ reach: positive, sight: positive, heatPerBeat: positive });
 
@@ -76,7 +80,11 @@ export const tideFamilySchema = z
     routes: z.strictObject({
       'surface-light': route('light'),
       'reef-rain': route('water'),
-      'river-silt': carried,
+      'river-silt': carried('soil'),
+      'lamp-warmth': carried('heat'),
+      'vent-warmth': carried('heat'),
+      'cloud-rain': carried('water'),
+      moonlight: carried('light'),
     }),
     /** Who lives in each town, and the slow loops that feed and mend it. The same law holds above and below. */
     town: z.strictObject({
@@ -225,6 +233,46 @@ export const tideFamilySchema = z
         )
         .min(1),
     }),
+    sky: z.strictObject({
+      ceiling: positive,
+      edge: positive,
+      layers: positive,
+      wind: range,
+      raft: z.strictObject({
+        start: point,
+        lift: positive,
+        sink: positive,
+        riseMost: positive,
+        sinkMost: positive,
+      }),
+      gardens: z.strictObject({ west: circle, east: circle, high: circle }),
+      gardenWater: positive,
+      tank: z.strictObject({ capacity: positive, perBeat: positive, cloudTop: positive }),
+      store: z.strictObject({ start: count, capacity: positive, perTide: positive }),
+      /** Wood each garden gives back after a good night. */
+      wood: z.strictObject({ west: count, east: count, high: count }),
+      warmAir: z.strictObject({
+        from: count,
+        to: positive,
+        top: positive,
+        lift: positive,
+        spells: range,
+        beatsEach: range,
+      }),
+      thunder: z.strictObject({ y: coordinate, r: positive, reach: range, spills: positive }),
+      ballast: positive,
+      part: z.strictObject({ heat: positive, beats: positive, moonEvery: positive }),
+      /** Of every this many grains of warm water rising under the raft, one is caught and never falls as rain. */
+      catchOneIn: positive,
+      lessons: z
+        .array(
+          z.strictObject({
+            name: z.enum(['rise', 'winds', 'fuel', 'thunder', 'ballast']),
+            uses: z.array(z.enum(SKY_MECHANICS)),
+          }),
+        )
+        .min(1),
+    }),
     bank: z.strictObject({
       plots: positive,
       stormWaterUnits: positive,
@@ -270,7 +318,11 @@ export const tideFamilySchema = z
     if (Math.floor(rules.beatsPerTide / coast.cistern.handPumpEveryBeats) < coast.terraceWater) {
       fail('the hand pump cannot keep the terraces alive on its own');
     }
-    const { reef } = rules;
+    const { reef, sky } = rules;
+    if (sky.raft.lift <= sky.raft.sink) fail('a burning raft would still sink');
+    if (sky.raft.start.y > sky.ceiling) fail('the raft starts above the sky');
+    if (sky.ballast > sky.tank.capacity) fail('the tank could never hold enough to drop');
+    if (sky.catchOneIn < 2) fail('the sky could take all of the rain');
     const { current, spring } = reef;
     if (reef.naturalLightUnitsPerBed * rules.grainsPerUnit > reef.lightFallsWithinBeats) {
       fail('a bed cannot receive that much light one grain at a time');

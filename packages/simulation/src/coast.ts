@@ -150,7 +150,7 @@ export interface CoastState {
 
 /** Light that has entered a deep channel, or soil the river has carried off. For the exchange only: never shown to the keeper who sent it. */
 export interface Outbound {
-  readonly route: 'surface-light' | 'river-silt';
+  readonly route: 'surface-light' | 'river-silt' | 'lamp-warmth';
   readonly place: BedName;
   readonly grains: number;
 }
@@ -446,9 +446,15 @@ function shine(state: CoastState, events: CoastEvent[], outbound: Outbound[]): v
   }
 }
 
-function cool(state: CoastState, events: CoastEvent[]): void {
+function cool(state: CoastState, events: CoastEvent[], outbound: Outbound[]): void {
   const heat = balance(state.ledger, 'heat', 'lens');
-  move(state.ledger, 'heat', 'lens', '~air', Math.min(heat, law.lens.coolPerBeat));
+  const given = Math.min(heat, law.lens.coolPerBeat);
+  // Hot glass warms the air over whichever side it was last pointed at.
+  const rising = Math.min(given, tideFamily.routes['lamp-warmth'].grainsPerBeat);
+  const side = state.lens.aim.x < 0 ? 'west' : 'east';
+  move(state.ledger, 'heat', 'lens', `~rising-${side}`, rising);
+  move(state.ledger, 'heat', 'lens', '~air', given - rising);
+  if (rising > 0) outbound.push({ route: 'lamp-warmth', place: side, grains: rising });
   if (state.lens.tooHot && balance(state.ledger, 'heat', 'lens') <= law.lens.relightAt) {
     state.lens.tooHot = false;
     events.push({ kind: 'lens-relit' });
@@ -685,7 +691,7 @@ export function stepCoast(
 
   state.lens.lit = lit;
   if (lit) shine(state, events, outbound);
-  else cool(state, events);
+  else cool(state, events, outbound);
   state.lens.hold = advanceHold('surface-light', state.lens.hold, lit);
 
   const natural = naturalRain(state.seed, state.tide)[state.tideBeat] ?? 0;

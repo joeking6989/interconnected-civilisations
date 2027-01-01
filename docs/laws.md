@@ -79,6 +79,24 @@ A bare plot grows back for 8 grains of water, by hand or by itself once enough r
 from the next tide. A fully choked intake gives the vents nothing, so the way back starts with a dive: light, air, dive,
 warm water, rain, roots.
 
+## The sky
+
+The raft sinks by itself and climbs while its keeper burns, 1 grain of warmth a beat. Its speed up or down changes by 3 while
+burning and by 1 the other way always. Four layers of air blow sideways at 7 to 11 units a beat, and neighbouring layers always
+blow opposite ways. The winds and the thunderhead hold all night and change with the tide.
+
+The tank holds 16 grains, fills 2 a beat in the low cloud, and empties 2 a beat into a garden. A garden needs 8 a night.
+Gardens that get it send down wood for the stove: 12 grains each, and 24 from the high one. Thunder spills 2 grains a beat.
+
+| Passes between         | Because                             | Takes   | Does                                                     |
+| ---------------------- | ----------------------------------- | ------- | -------------------------------------------------------- |
+| Coast to sky, warmth   | A hot lens cools                    | 5 beats | Lifts a raft over that side, and 1 grain joins its stove |
+| Reef to sky, warmth    | Water pushed up a vent under a raft | 7 beats | The same. That grain never falls as rain                 |
+| Sky to coast, rain     | The raft drops 4 grains of water    | 5 beats | Rain on that side                                        |
+| Sky to reef, moonlight | The clouds are parted for 24 beats  | 3 beats | 8 grains of light on that bed                            |
+
+A raft can catch at most every second grain over a vent, and none at all while it rests in the low cloud.
+
 ## The town
 
 Each world has its own town of four people, with room for more. It starts when the lessons end, and a town nobody touches

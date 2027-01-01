@@ -1,15 +1,16 @@
 import type { Reveal } from '@holobiont/reveal';
 import { HOME_GUIDE, type Guide } from '@holobiont/scientist';
 import { tideFamily } from '@holobiont/rules';
-import type { Legacy, Side } from '@holobiont/simulation';
+import { SIDES, type Legacy, type Side } from '@holobiont/simulation';
 import { feel, Sound } from './audio';
 import { Coach } from './coach';
 import { CoastWorld } from './coast/world';
-import { TwoSeatHost, type Host } from './host';
+import { EverySeatHost, type Host } from './host';
 import { Hud } from './hud';
 import { fill, sheet, text } from './page';
 import { ReefWorld } from './reef/world';
 import { revealPage } from './reveal';
+import { SkyWorld } from './sky/world';
 import { Screen } from './scene/screen';
 import type { Action, Readout } from './readout';
 import type { Listener, Session, WorldEvent } from './session';
@@ -17,12 +18,15 @@ import { handOnPage, type Bequest } from './season';
 import { townAction, townPage, type TownDesk } from './town';
 import type { World } from './world';
 
-/** What to try from each seat when one visitor is playing both. */
+/** What to try from each seat when one visitor is playing them all. */
 const TRY = {
   coast:
-    'You keep both sides. Hold the light on the dark water at either edge, then go to the reef and watch the kelp.',
+    'You keep all three. Hold the light on the dark water at either edge, then go to the reef and watch the kelp.',
   reef: 'Press below a tall vent and drag up into it. Hold it there, then go to the lighthouse and watch the sky.',
+  sky: 'Drop water on one side, then go to the lighthouse. Or float over a side while the lamp there is cooling.',
 };
+
+const SEAT: Record<Side, string> = { coast: 'lighthouse', reef: 'reef', sky: 'sky' };
 
 /** Runs whichever world is on screen, and whatever is keeping its time. */
 export class Game implements Listener {
@@ -30,7 +34,7 @@ export class Game implements Listener {
   coach: Coach;
   private readonly screen: Screen;
   private readonly hud = new Hud();
-  private readonly worlds: { coast?: CoastWorld; reef?: ReefWorld } = {};
+  private readonly worlds: { coast?: CoastWorld; reef?: ReefWorld; sky?: SkyWorld } = {};
   private host: Host | null = null;
   private sound: Sound | undefined;
   /** Lessons and cards belong to solo play. Shared time cannot stop for one reader. */
@@ -64,6 +68,9 @@ export class Game implements Listener {
   private get reef(): ReefWorld {
     return (this.worlds.reef ??= new ReefWorld(this.seed));
   }
+  private get sky(): SkyWorld {
+    return (this.worlds.sky ??= new SkyWorld(this.seed));
+  }
 
   /** Opens something to read. A solo world waits while it is open. A shared one cannot. */
   private read(show: (close: () => void) => void): void {
@@ -82,21 +89,20 @@ export class Game implements Listener {
   showReveal(reveal: Reveal, again?: (legacy: Legacy | null) => void): void {
     const { side, notebook, desk } = this.world;
     this.read((close) => {
-      const more =
-        again && desk
-          ? [
-              text('h3', 'Another season'),
-              text(
-                'p',
-                "If they ask for one too, you will share your weather again. You won't be told if they don't.",
-              ),
-              ...handOnPage(side, desk.town, notebook.journal, ({ legacy, mark }) => {
-                this.keeping = mark;
-                again(legacy);
-                close();
-              }),
-            ]
-          : [];
+      const more = again
+        ? [
+            text('h3', 'Another season'),
+            text(
+              'p',
+              "If they ask for one too, you will share your weather again. You won't be told if they don't.",
+            ),
+            ...handOnPage(side, desk, notebook.journal, ({ legacy, mark }) => {
+              this.keeping = mark;
+              again(legacy);
+              close();
+            }),
+          ]
+        : [];
       fill('What passed between', [...revealPage(reveal), ...more], close);
     });
   }
@@ -118,9 +124,7 @@ export class Game implements Listener {
     };
     return {
       retire: () =>
-        this.read((close) =>
-          fill('Handing it on', handOnPage(side, desk.town, notebook.journal, choose), close),
-        ),
+        this.read((close) => fill('Handing it on', handOnPage(side, desk, notebook.journal, choose), close)),
     };
   }
 
@@ -143,9 +147,13 @@ export class Game implements Listener {
     this.coach.begin(lessons);
   }
 
-  playTwoSeats(): void {
+  playEverySeat(): void {
     this.solo = false;
-    this.host = new TwoSeatHost(this.seed, this.coast.session, this.reef.session);
+    this.host = new EverySeatHost(this.seed, {
+      coast: this.coast.session,
+      reef: this.reef.session,
+      sky: this.sky.session,
+    });
     this.sit('coast');
   }
 
@@ -250,11 +258,17 @@ export class Game implements Listener {
     // Time shared with another world cannot be hurried.
     const list = [...actions.filter(({ key }) => key !== 'rest'), ...pages];
     const { host } = this;
-    if (host instanceof TwoSeatHost) {
-      const other: Side = this.world.side === 'coast' ? 'reef' : 'coast';
-      const title = other === 'reef' ? 'Go to the reef' : 'Go to the lighthouse';
-      const press = () => this.sit(other);
-      list.push({ key: 'seat', title, note: 'You are playing both sides', ready: true, press });
+    if (host instanceof EverySeatHost) {
+      for (const other of SIDES.filter((side) => side !== this.world.side)) {
+        const press = () => this.sit(other);
+        list.push({
+          key: `seat-${other}`,
+          title: `Go to the ${SEAT[other]}`,
+          note: 'You keep it too',
+          ready: true,
+          press,
+        });
+      }
       const show = () => this.showReveal(host.reveal());
       list.push({
         key: 'reveal',

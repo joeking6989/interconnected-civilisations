@@ -11,7 +11,7 @@ const SECONDS = Number(process.argv[2] ?? 60);
 const LIMIT = { calls: 200, triangles: 250_000, scriptMs: 8 };
 const browser = await launch();
 const problems = [];
-for (const title of ['Keep the lighthouse', 'Keep the reef']) {
+for (const title of ['Keep the lighthouse', 'Keep the reef', 'Keep the sky']) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
   const opened = await openPage(context, `${DEV}/?seed=storm`);
   const { page } = opened;

@@ -3,6 +3,7 @@ import {
   stepLink,
   viewCoast,
   viewReef,
+  viewSky,
   type Beginning,
   type CoastAction,
   type CoastEvent,
@@ -13,6 +14,9 @@ import {
   type ReefAction,
   type ReefEvent,
   type ReefView,
+  type SkyAction,
+  type SkyEvent,
+  type SkyView,
 } from '@holobiont/simulation';
 import { reveal, type Inputs, type Reveal } from '@holobiont/reveal';
 import type { Session, WorldEvent, WorldState } from './session';
@@ -81,38 +85,50 @@ export class SoloHost<
   }
 }
 
-/** Both worlds on one device, for one visitor who switches seats. Always labelled as that, never as a partner. */
-export class TwoSeatHost implements Host {
+/** What one visitor keeps when they keep everything. */
+export interface Seats {
+  readonly coast: Session<CoastView, CoastAction, CoastEvent>;
+  readonly reef: Session<ReefView, ReefAction, ReefEvent>;
+  readonly sky: Session<SkyView, SkyAction, SkyEvent>;
+}
+
+/** Every world on one device, for one visitor who switches seats. Always labelled as that, never as a partner. */
+export class EverySeatHost implements Host {
   private link: LinkState;
   private readonly inputs: Inputs[] = [];
   private sent = 0;
 
   constructor(
     private readonly seed: string,
-    private readonly coast: Session<CoastView, CoastAction, CoastEvent>,
-    private readonly reef: Session<ReefView, ReefAction, ReefEvent>,
+    private readonly seats: Seats,
   ) {
     this.link = createLink(seed);
-    coast.reset(viewCoast(this.link.coast));
-    reef.reset(viewReef(this.link.reef));
+    seats.coast.reset(viewCoast(this.link.coast));
+    seats.reef.reset(viewReef(this.link.reef));
+    seats.sky.reset(viewSky(this.link.sky));
   }
 
   advance(milliseconds: number): void {
-    const { coast, reef } = this;
-    if (coast.paused || reef.paused) return;
+    const { coast, reef, sky } = this.seats;
+    if (coast.paused || reef.paused || sky.paused) return;
     const due = coast.tick(milliseconds);
-    reef.elapsed = coast.elapsed;
+    reef.elapsed = sky.elapsed = coast.elapsed;
     if (!due) return;
     const named = <Action>(action: Action) => ({ ...action, id: String(this.sent++) });
-    const taken = { coast: coast.take().map(named), reef: reef.take().map(named) };
+    const taken = {
+      coast: coast.take().map(named),
+      reef: reef.take().map(named),
+      sky: sky.take().map(named),
+    };
     this.inputs.push(taken);
     const step = stepLink(this.link, taken);
     this.link = step.state;
     if (step.coast) coast.land(viewCoast(step.coast.state), step.coast.events, reasons(step.coast.outcomes));
     if (step.reef) reef.land(viewReef(step.reef.state), step.reef.events, reasons(step.reef.outcomes));
+    if (step.sky) sky.land(viewSky(step.sky.state), step.sky.events, reasons(step.sky.outcomes));
   }
 
-  /** One visitor kept both sides, so there is nobody else to ask. */
+  /** One visitor kept every side, so there is nobody else to ask. */
   reveal(): Reveal {
     return reveal({ seed: this.seed, inputs: this.inputs, cutAt: null }, this.link);
   }
