@@ -3,7 +3,7 @@
 Two worlds, one weather. A lighthouse keeper steers boats home through the fog. In a different game, a reef
 keeper needs that same light to grow air. Neither is told the other exists.
 
-A Noct-Tech game. Concept and final say: Joe Carter. Private repository, all rights reserved.
+A Noct-Tech game. Concept and final say: Joe Carter. All rights reserved.
 
 ## Run it
 
