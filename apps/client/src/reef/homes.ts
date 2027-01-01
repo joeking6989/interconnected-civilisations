@@ -1,10 +1,11 @@
 import { tideFamily, type HomeName } from '@holobiont/rules';
 import { balance, capacityOf, HOMES, isOpen, type ReefView } from '@holobiont/simulation';
 import * as THREE from 'three';
+import { reefStone } from './stone';
 import { COLOUR, fuse, glow, matte, mesh, roughen, SCALE, upright } from '../scene/kit';
 
 const brass = matte(COLOUR.brass, { roughness: 0.4, metalness: 0.55 });
-const rock = matte(0x4a5a92);
+const rock = reefStone(0x57699c);
 const wall = matte(0xcfc6b2);
 const roof = matte(COLOUR.enamelRed);
 
@@ -115,6 +116,18 @@ class Dome {
       [0, -radius * 0.8 - height / 2, name === 'workshop' ? -11 : -5.5],
     );
     this.group.add(stack);
+    // Rooms cut into the rock below each dome. Their lamps go out when the home above does.
+    const face = name === 'workshop' ? -11 : -5.5;
+    for (let i = 0; i < 9; i++) {
+      const down = 2.4 + i * 1.9 + (i % 2) * 0.5;
+      if (down > height - 4) break;
+      const turn = Math.sin(i * 2.3 + radius) * 0.75;
+      const out = THREE.MathUtils.lerp(radius * 0.72, radius * 1.15, down / height) + 0.55;
+      const lit = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.66, 0.5), this.windows);
+      lit.position.set(Math.sin(turn) * out, -radius * 0.8 - down, face + Math.cos(turn) * out);
+      lit.rotation.y = turn;
+      this.group.add(lit);
+    }
     fuse(this.group);
   }
 

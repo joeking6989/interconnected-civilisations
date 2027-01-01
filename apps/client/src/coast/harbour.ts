@@ -18,6 +18,9 @@ const timber = solid(COLOUR.timber);
 const brass = solid(COLOUR.brass, { metalness: 0.75, roughness: 0.38 });
 const enamel = solid(COLOUR.enamel, { roughness: 0.5 });
 
+/** The top of each chimney, and whose hearth it belongs to. */
+export const CHIMNEYS: { home: DistrictName; at: [number, number, number] }[] = [];
+
 interface District {
   readonly windows: THREE.MeshBasicMaterial;
   readonly halos: THREE.Sprite[];
@@ -200,6 +203,9 @@ export class Harbour {
     house.add(mesh(top, solid(roof, { roughness: 0.55 }), [0, h, -d / 2 - 0.2]));
     house.add(mesh(new THREE.BoxGeometry(0.36, 1.1, 0.36), slateDark, [w * 0.24, h + w * 0.42, d * 0.2]));
 
+    const flue = new THREE.Vector3(w * 0.24, h + w * 0.42 + 0.7, d * 0.2).applyEuler(house.rotation);
+    CHIMNEYS.push({ home: name, at: [flue.x + at[0], flue.y + at[1], flue.z + at[2]] });
+
     const { windows, halos } = this.districts[name];
     for (const face of [-1, 1]) {
       for (const [x, y] of [
@@ -302,6 +308,11 @@ export class Harbour {
     plants.castShadow = true;
     this.group.add(plants);
     return plants;
+  }
+
+  /** How brightly a district's windows are lit, from 0 to 1. */
+  warmth(name: DistrictName): number {
+    return this.districts[name].warmth;
   }
 
   update(state: CoastView, delta: number, time: number, facing: THREE.Vector3, shining: boolean): void {

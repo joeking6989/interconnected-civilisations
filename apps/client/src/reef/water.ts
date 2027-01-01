@@ -2,6 +2,7 @@ import { tideFamily } from '@holobiont/rules';
 import { BEDS, type ReefView } from '@holobiont/simulation';
 import * as THREE from 'three';
 import { COLOUR, NOISE, SCALE } from '../scene/kit';
+import { caustic } from './stone';
 
 const SURFACE = 64;
 
@@ -33,6 +34,14 @@ function backdrop(uniforms: Record<string, THREE.IUniform>): THREE.Mesh {
           // Far ridges, only a little darker than the water in front of them.
           float ridge = 9.0 + 15.0 * noise(vec2(p.x * 0.06, 2.0)) + 4.0 * noise(vec2(p.x * 0.21, 5.0));
           colour *= mix(0.55, 1.0, smoothstep(ridge - 1.2, ridge + 1.2, p.y));
+          // A forest of tall kelp stands between the ridges and the town, swaying as one.
+          float sway = sin(time * 0.35 + p.x * 0.11) * p.y * 0.03;
+          float stalk = p.x + sway + sin(p.y * 0.34 + floor(p.x * 0.42) * 2.1) * 0.5;
+          float clump = smoothstep(0.42, 0.66, noise(vec2(p.x * 0.085, 7.0)));
+          float top = 16.0 + 30.0 * noise(vec2(floor(stalk * 0.9) * 0.73, 1.0));
+          float leaf = 0.2 + 0.16 * abs(sin(p.y * 1.3 + floor(stalk * 0.9) * 1.7));
+          float stand = smoothstep(leaf + 0.07, leaf - 0.07, abs(fract(stalk * 0.9) - 0.5)) * smoothstep(top, top - 9.0, p.y);
+          colour *= 1.0 - 0.36 * stand * clump;
           // The river comes in from the west and hangs in the water before it settles.
           float cloud = fbm(vec2(p.x * 0.05 - time * 0.05, p.y * 0.06 + time * 0.07));
           float spread = smoothstep(26.0, -26.0, p.x + (cloud - 0.5) * 34.0);
@@ -110,12 +119,17 @@ class Shaft {
 
 export class ReefWater {
   readonly group = new THREE.Group();
-  private readonly time = { value: 0 };
-  private readonly murk = { value: 0 };
+  private readonly time = caustic.time;
+  private readonly murk = caustic.murk;
   private readonly shafts = BEDS.map((bed) => new Shaft(tideFamily.reef.beds[bed], this.time));
 
   constructor() {
     this.group.add(backdrop({ time: this.time, murk: this.murk }), ...this.shafts.map(({ mesh }) => mesh));
+  }
+
+  /** How brown the water is, from 0 to 1. */
+  get brown(): number {
+    return this.murk.value;
   }
 
   update(state: ReefView, delta: number, time: number): void {

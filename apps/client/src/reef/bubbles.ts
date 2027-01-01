@@ -1,6 +1,7 @@
 import { tideFamily } from '@holobiont/rules';
 import { corals, type Bubble, type ReefView } from '@holobiont/simulation';
 import * as THREE from 'three';
+import { reefStone } from './stone';
 import { COLOUR, fuse, glow, matte, mesh, roughen, SCALE, upright } from '../scene/kit';
 
 /** Drawn larger than its hull, because a bubble squashes past things that a stone would not. */
@@ -75,7 +76,7 @@ export class Bubbles {
   }
 }
 
-const rock = matte(0x33406e);
+const rock = reefStone(0x3f4f80);
 const flesh = [COLOUR.coral, COLOUR.coralPale, 0xc9507c].map((colour) => matte(colour));
 
 /** One stem that forks as it climbs, drawn in the plane the bubbles move in. */

@@ -1,13 +1,14 @@
 import { tideFamily, type BedName } from '@holobiont/rules';
 import { balance, BEDS, TRAP_HOLDS, type ReefView } from '@holobiont/simulation';
 import * as THREE from 'three';
+import { reefStone } from './stone';
 import { COLOUR, fuse, glow, matte, mesh, NOISE, roughen, SCALE, upright } from '../scene/kit';
 
 const law = tideFamily.reef;
 const brass = matte(COLOUR.brass, { roughness: 0.4, metalness: 0.55 });
 const iron = matte(0x4a5470, { roughness: 0.6, metalness: 0.3 });
 const mud = matte(COLOUR.silt);
-const rock = matte(0x43528a);
+const rock = reefStone(0x4f6194);
 
 /** The spring's intake: a grille that visibly chokes as the clog builds. */
 export class Intake {
@@ -195,7 +196,7 @@ export function buildFloor(): THREE.Group {
     );
   }
   ground.computeVertexNormals();
-  const floor = mesh(ground, matte(0x3a4576), [0, 0, 22]);
+  const floor = mesh(ground, reefStone(0x46527f, 0.5), [0, 0, 22]);
   group.add(floor);
   for (let i = 0; i < 16; i++) {
     const side = i % 2 === 0 ? -1 : 1;
